@@ -1,10 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -26,6 +27,7 @@ class WorkspaceTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         store = Store(Path(directory.name) / "test.sqlite3")
         signins = store.path.with_suffix(".signins.json")
+        self.signins = signins
         auth = DemoAuth(store, signins)
         self.passwords = json.loads(signins.read_text(encoding="utf-8"))
         handler = partial(Handler, store=store, auth=auth, model=None, public_url=None, openbot_url=None)
@@ -64,6 +66,27 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("HttpOnly; SameSite=Strict", headers["Set-Cookie"])
         return headers["Set-Cookie"].split(";", 1)[0]
 
+    def test_demo_page_redirects_to_the_shared_openbot_cookie_host(self):
+        store = Store(self.signins.with_suffix(".redirect.sqlite3"))
+        auth = DemoAuth(store, self.signins)
+        handler = partial(Handler, store=store, auth=auth, model=None, public_url="http://127.0.0.1:8000",
+                          openbot_url="http://127.0.0.1:3001")
+        server = self.start_server(handler)
+        alias = f"localhost:{server.server_port}"
+        status, _, headers = self.request("/bank?case=" + "a" * 32, server=server,
+                                          headers={"Host": alias, "Origin": f"http://{alias}"})
+        self.assertEqual(status, 303)
+        self.assertEqual(headers["Location"], "http://127.0.0.1:8000/bank?case=" + "a" * 32)
+
+    def test_openbot_bridge_limits_concurrent_requests_and_recovers(self):
+        capacity = BoundedSemaphore(1)
+        request = {"threadId": "local-test", "runId": "local-run", "messages": []}
+        headers = {"Authorization": "Bearer test-bridge-credential"}
+        with patch.object(OpenBotHandler, "active_requests", capacity):
+            with capacity:
+                self.assertEqual(self.request("/ag-ui", request, headers=headers, server=self.bridge)[0], 503)
+            self.assertEqual(self.request("/ag-ui", request, headers=headers, server=self.bridge)[0], 200)
+
     def test_account_boundaries_and_authenticated_case_update(self):
         self.assertEqual(self.request("/api/bank")[0], 401)
         self.assertEqual(self.request("/api/login", {"username": "sender", "password": "bad password"})[0], 401)
@@ -88,6 +111,13 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(receiver["account"]["id"], "canteen")
         self.assertEqual(receiver["transfers"][0]["status"], "held")
         self.assertEqual(self.request("/api/receiver?profile=canteen", cookie=rent)[1]["transfers"], [])
+        receipt_path = f"/api/receiver/receipt/{case_id}"
+        self.assertEqual(self.request(receipt_path)[0], 401)
+        self.assertEqual(self.request(receipt_path, cookie=sender)[0], 403)
+        self.assertEqual(self.request(receipt_path, cookie=rent)[0], 404)
+        self.assertEqual(self.request("/api/receiver/receipt/" + "a" * 32, cookie=rent)[1],
+                         self.request(receipt_path, cookie=rent)[1])
+        self.assertEqual(self.request(receipt_path, cookie=canteen)[1]["credit_status"], "pending")
         self.assertEqual(self.request(f"/api/bank?case={case_id}", cookie=bank)[1]["transfers"][0]["id"], case_id)
 
         agent_input = {"threadId": "test-thread", "runId": "test-run",
@@ -104,6 +134,9 @@ class WorkspaceTest(unittest.TestCase):
                          {"verified_releases": 1, "cancelled": 0, "expired": 0})
         stream = self.request("/ag-ui", agent_input, headers=headers, server=self.bridge)[1]
         self.assertIn("Settled", stream)
+        receipt = self.request(receipt_path, cookie=canteen)[1]
+        self.assertEqual(set(receipt), {"id", "amount", "resolved_at", "credit_status"})
+        self.assertEqual((receipt["amount"], receipt["credit_status"]), (payment["amount"], "credited"))
         self.assertEqual(self.request("/api/receiver", cookie=canteen)[1]["transfers"][0]["status"], "settled")
         self.assertEqual(self.request("/api/logout", {}, bank)[0], 200)
         self.assertEqual(self.request("/api/openbot-access", cookie=bank)[0], 401)
@@ -119,6 +152,58 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(result["user"]["username"], "sender")
         self.assertEqual({account["role"] for account in result["accounts"]}, {"bank", "sender", "receiver"})
         self.assertTrue(all(set(account) == {"username", "role", "account", "name"} for account in result["accounts"]))
+
+    def test_reversed_payment_retry_requires_sender_confirmation_and_posts_once(self):
+        store = AutonomousStore(self.signins.with_name("retry.sqlite3"))
+        auth = DemoAuth(store, self.signins)
+        self.server = self.start_server(partial(Handler, store=store, auth=auth, model=None,
+                                                public_url=None, openbot_url=None))
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+        sender, receiver, bank = (self.login(name) for name in ("sender", "canteen", "bank"))
+        amount = 4500000
+        original, _ = store.transfer("canteen", amount, "original")
+        path = f"/api/transfers/{original}/retry"
+        confirmation = {"payee": "canteen", "amount": amount, "confirmed": True}
+        self.assertEqual(self.request(path, confirmation, sender)[0], 409)
+        _, token = store.claim_run()
+        store.publish_turn(original, token, {"stage": "screen", "agent": "laya", "model": LAYA_MODEL,
+                                            "audience": "Ledger", "decision": "hold", "summary": "Unusual amount."})
+        _, token = store.claim_run("deliberating")
+        store.publish_turn(original, token, {"stage": "final", "agent": "laya", "model": LAYA_MODEL,
+                                            "audience": "Ledger", "decision": "reverse", "summary": "Insufficient evidence."})
+        self.assertEqual(self.request(path, confirmation)[0], 401)
+        self.assertEqual(self.request(path, confirmation, receiver)[0], 403)
+        self.assertEqual(self.request(path, confirmation, bank)[0], 403)
+        self.assertEqual(self.request(path, {**confirmation, "confirmed": False}, sender)[0], 400)
+        self.assertEqual(self.request(path, {**confirmation, "amount": 45000}, sender)[0], 409)
+        self.assertEqual(self.request(path, {**confirmation, "payee": "rent"}, sender)[0], 409)
+
+        other, _ = store.transfer("rent", 6000000, "balance-reservation")
+        self.assertEqual(self.request(path, confirmation, sender)[0], 409)
+        _, token = store.claim_run()
+        store.publish_turn(other, token, {"stage": "screen", "agent": "laya", "model": LAYA_MODEL,
+                                         "audience": "Ledger", "decision": "reverse", "summary": "Return test reserve."})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: self.request(path, confirmation, sender), range(2)))
+        self.assertEqual(sorted(entry[0] for entry in responses), [200, 201])
+        retry = responses[0][1]["id"]
+        self.assertEqual(responses[1][1], {"id": retry, "status": "settled"})
+        self.assertNotEqual(retry, original)
+        previous, posted = store.dialogue(original), store.dialogue(retry)
+        self.assertEqual((previous["status"], previous["retry_id"]), ("cancelled", retry))
+        self.assertEqual((posted["status"], posted["retry_of"], posted["confirmed_by"]), ("settled", original, "sender"))
+        self.assertEqual([(turn["agent"], turn["model"]) for turn in posted["turns"]], [("sender", None)])
+        self.assertEqual(posted["net_postings_paise"], 0)
+        self.assertEqual({entry["delta_paise"] for entry in posted["journal"]}, {-amount, amount})
+        self.assertEqual(self.request(f"/api/transfers/{retry}/retry", confirmation, sender)[0], 409)
+        self.assertEqual(self.request("/api/receiver", cookie=receiver)[1]["account"]["available"], amount)
+        state = self.request("/api/sender", cookie=sender)[1]
+        self.assertEqual(state["account"]["available"], 10000000 - amount)
+        self.assertEqual(state["account"]["reserved"], 0)
+        self.assertEqual(next(x for x in state["transfers"] if x["id"] == original)["retry_id"], retry)
+        with store.connection() as db:
+            evidence = store.collect_evidence(db, "canteen", 45000, posted["resolved_at"] + 1, legacy_signals=False)
+        self.assertEqual(evidence["sender_history"]["prior_payments"], previous["sender_history"]["prior_payments"])
 
     def test_only_bank_can_reset_sender_balance_without_changing_payments(self):
         sender, receiver, bank = (self.login(user) for user in ("sender", "canteen", "bank"))
@@ -177,6 +262,7 @@ class WorkspaceTest(unittest.TestCase):
         _, token = store.claim_run()
         store.publish_turn(case_id, token, {"stage": "screen", "agent": "laya", "model": "nvidia/old-hosted-model",
                                           "audience": "Signal Analyst", "decision": "hold", "summary": "Amount needs review."})
+        _, token = store.claim_run("deliberating")
         store.publish_turn(case_id, token, {"stage": "review", "agent": "coordinator", "model": "nvidia/coordinator-model",
                                           "audience": "Signal Analyst", "decision": "uncertain", "summary": "Check the amount history."})
         store.publish_turn(case_id, token, {"stage": "final", "agent": "laya", "model": LAYA_MODEL,
