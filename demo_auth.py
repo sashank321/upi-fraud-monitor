@@ -15,6 +15,7 @@ from payments import PAYER, PaymentError
 
 
 COOKIE = "upi_demo_session"
+PILOT_COOKIE = "__Host-upi_pilot_session"
 SESSION_SECONDS = 8 * 60 * 60
 REMEMBER_SECONDS = 365 * 24 * 60 * 60
 ACCOUNTS = {
@@ -42,10 +43,14 @@ def load_demo_passwords(signins):
 
 
 class DemoAuth:
-    def __init__(self, store, signins):
+    def __init__(self, store, signins, *, pilot=False):
         self.store = store
+        self.pilot = pilot
+        self.cookie_name = PILOT_COOKIE if pilot else COOKIE
         self.failures = deque()
         self.lock = Lock()
+        if pilot and not Path(signins).is_file():
+            raise ValueError("Mount a dedicated pilot credentials file.")
         passwords = load_demo_passwords(signins)
         self.salt = secrets.token_bytes(16)
         self.passwords = {name: self.hash_password(password) for name, password in passwords.items()}
@@ -56,7 +61,8 @@ class DemoAuth:
             )""")
             if not any(column["name"] == "operator" for column in db.execute("PRAGMA table_info(demo_sessions)")):
                 db.execute("ALTER TABLE demo_sessions ADD COLUMN operator INTEGER NOT NULL DEFAULT 0")
-            db.execute("UPDATE demo_sessions SET operator=1 WHERE username='bank'")
+            if not pilot:
+                db.execute("UPDATE demo_sessions SET operator=1 WHERE username='bank'")
         self.purge()
 
     def purge(self):
@@ -66,10 +72,9 @@ class DemoAuth:
     def hash_password(self, password):
         return scrypt(password.encode(), salt=self.salt, n=2**14, r=8, p=1, dklen=32)
 
-    def sign_in(self, username, password, previous_cookie, remember=False):
+    def check_password(self, username, password):
         if not isinstance(username, str) or not isinstance(password, str) or len(password) > 128:
             raise PaymentError("Check your demo username and password.", 401)
-        username = username.strip().lower()
         with self.lock:
             now = time.monotonic()
             while self.failures and self.failures[0] <= now - 60:
@@ -81,27 +86,31 @@ class DemoAuth:
                 self.failures.append(now)
                 raise PaymentError("Check your demo username and password.", 401)
 
+    def sign_in(self, username, password, previous_cookie, remember=False):
+        if isinstance(username, str):
+            username = username.strip().lower()
+        self.check_password(username, password)
         token = secrets.token_urlsafe(32)
         previous = self.cookie_digest(previous_cookie)
         with self.store.transaction() as db:
             if previous:
                 db.execute("DELETE FROM demo_sessions WHERE digest = ?", (previous,))
-            lifetime = REMEMBER_SECONDS if remember else SESSION_SECONDS
+            lifetime = REMEMBER_SECONDS if remember and not self.pilot else SESSION_SECONDS
+            can_switch = username == "bank" and not self.pilot
             db.execute("INSERT INTO demo_sessions(digest, username, expires_at, operator) VALUES (?, ?, ?, ?)",
-                       (sha256(token.encode()).hexdigest(), username, time.time() + lifetime, username == "bank"))
-        return token, {**self.identity(username), "can_switch": username == "bank"}
+                       (sha256(token.encode()).hexdigest(), username, time.time() + lifetime, can_switch))
+        return token, {**self.identity(username), "can_switch": can_switch}
 
     @staticmethod
     def identity(username):
         role, account, name = ACCOUNTS[username]
         return {"username": username, "role": role, "account": account, "name": name}
 
-    @staticmethod
-    def cookie_digest(header):
+    def cookie_digest(self, header):
         if not header:
             return None
         try:
-            cookie = SimpleCookie(header).get(COOKIE)
+            cookie = SimpleCookie(header).get(self.cookie_name)
         except CookieError:
             return None
         if cookie is None or len(cookie.value) != 43:
@@ -116,10 +125,12 @@ class DemoAuth:
             row = db.execute("SELECT username, operator FROM demo_sessions WHERE digest = ? AND expires_at > ?",
                              (digest, time.time())).fetchone()
         if row and row["username"] in ACCOUNTS:
-            return {**self.identity(row["username"]), "can_switch": bool(row["operator"])}
+            return {**self.identity(row["username"]), "can_switch": bool(row["operator"]) and not self.pilot}
         return None
 
     def switch(self, header, username):
+        if self.pilot:
+            raise PaymentError("Sign in with the account you want to use.", 403)
         if not isinstance(username, str) or username not in ACCOUNTS:
             raise PaymentError("Choose a demo account.")
         digest = self.cookie_digest(header)
@@ -136,7 +147,7 @@ class DemoAuth:
             with self.store.connection() as db:
                 db.execute("DELETE FROM demo_sessions WHERE digest = ?", (digest,))
 
-    @staticmethod
-    def cookie(token="", remember=False):
-        lifetime = f"; Max-Age={REMEMBER_SECONDS}" if token and remember else "" if token else "; Max-Age=0"
-        return f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict{lifetime}"
+    def cookie(self, token="", remember=False):
+        lifetime = f"; Max-Age={REMEMBER_SECONDS}" if token and remember and not self.pilot else "" if token else "; Max-Age=0"
+        secure = "; Secure" if self.pilot else ""
+        return f"{self.cookie_name}={token}; Path=/; HttpOnly; SameSite=Strict{secure}{lifetime}"

@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 import json
 import os
+import time
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -19,6 +20,15 @@ NEMOTRON_MODELS_WITH_THINKING_CONTROL = {
     "nvidia/nemotron-3-super-120b-a12b",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
 }
+
+
+def unique_object(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("JSON response contains duplicate fields.")
+        value[key] = item
+    return value
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -50,11 +60,22 @@ class HostedModel:
     def complete(self, payload, timeout):
         request = Request(f"{self.base_url}/chat/completions", json.dumps(payload).encode("utf-8"),
                           {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
+        deadline = time.monotonic() + timeout
+        data = bytearray()
         with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
-            data = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(data) > MAX_RESPONSE_BYTES:
-            raise ValueError("Hosted model response exceeded its size limit.")
-        return json.loads(data)
+            expected_length = response.length
+            while len(data) <= MAX_RESPONSE_BYTES:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Hosted model response exceeded its time budget.")
+                chunk = response.read1(min(65536, MAX_RESPONSE_BYTES + 1 - len(data)))
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Hosted model response exceeded its time budget.")
+                if not chunk:
+                    if expected_length is not None and len(data) != expected_length:
+                        raise ValueError("Incomplete hosted model response.")
+                    return json.loads(data, object_pairs_hook=unique_object)
+                data.extend(chunk)
+        raise ValueError("Hosted model response exceeded its size limit.")
 
     def case(self):
         return HostedCase(self)
@@ -129,7 +150,7 @@ class HostedCase:
         if call.get("type") != "function" or not isinstance(call_id, str) or not 1 <= len(call_id) <= 200:
             raise ValueError("Invalid function call.")
         name = call["function"]["name"]
-        arguments = json.loads(call["function"]["arguments"])
+        arguments = json.loads(call["function"]["arguments"], object_pairs_hook=unique_object)
         if name == REPORT_TOOL and isinstance(arguments, dict):
             return arguments
         if not isinstance(name, str) or name not in available or arguments != {}:

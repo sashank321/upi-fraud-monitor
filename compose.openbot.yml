@@ -6,6 +6,7 @@ services:
       context: .
       dockerfile: laya_service/Dockerfile
     restart: unless-stopped
+    networks: [inference]
     volumes:
       - laya-models:/models
     healthcheck:
@@ -16,6 +17,7 @@ services:
       start_period: 30m
   upi-monitor:
     build: .
+    networks: [default, inference, case-bridge]
     depends_on:
       laya:
         condition: service_healthy
@@ -26,6 +28,7 @@ services:
       UPI_LAYA_URL: http://laya:8090
       UPI_PUBLIC_URL: "http://${UPI_BIND_IP:-127.0.0.1}:${UPI_MONITOR_PORT:-8000}"
       UPI_OPENBOT_PUBLIC_URL: "http://${UPI_BIND_IP:-127.0.0.1}:${UPI_OPENBOT_PORT:-3001}"
+      UPI_OPENBOT_BRIDGE_TOKEN: "${UPI_OPENBOT_BRIDGE_TOKEN:-}"
       UPI_LLM_API_KEY: "${UPI_LLM_API_KEY:-}"
       UPI_LLM_MODEL: "${UPI_LLM_MODEL:-}"
       UPI_LLM_BASE_URL: "${UPI_LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}"
@@ -43,14 +46,20 @@ services:
       timeout: 3s
       retries: 10
   openbot:
-    image: ghcr.io/copilotkit/openbot:v1.0.3
+    image: upi-openbot:1.2.2-npm12.2.3
+    build:
+      context: ./openbot
     profiles: ["openbot"]
+    networks: [default, case-bridge]
     depends_on:
       upi-monitor:
         condition: service_healthy
+      agent-gateway:
+        condition: service_started
     environment:
       EMBEDDED_POSTGRES: "on"
       OPENBOT_SINGLE_USER: "true"
+      OPENBOT_INSTALL_TOKEN: "${UPI_OPENBOT_TOKEN:-}"
       TENANT_PACKAGE_DIR: /etc/upi-openbot
       KEY_ENCRYPTION_KEY: "${KEY_ENCRYPTION_KEY:-}"
       INTELLIGENCE_API_URL: "${INTELLIGENCE_API_URL:-https://api.intelligence.copilotkit.ai}"
@@ -63,13 +72,33 @@ services:
       OPENBOT_PUBLIC_URL: "http://${UPI_BIND_IP:-127.0.0.1}:${UPI_OPENBOT_PORT:-3001}"
       TRUSTED_ORIGINS: "http://${UPI_BIND_IP:-127.0.0.1}:${UPI_OPENBOT_PORT:-3001}"
       BOT_MODEL: "${UPI_LLM_MODEL:-}"
-      AGENT_ENDPOINT_ALLOWED_HOSTS: upi-monitor:8765
-      UPI_OPENBOT_ENDPOINT: http://upi-monitor:8765/ag-ui
+      AGENT_ENDPOINT_ALLOWED_HOSTS: agent-gateway:8765
+      UPI_OPENBOT_ENDPOINT: http://agent-gateway:8765/ag-ui
     volumes:
       - openbot-postgres:/var/lib/postgresql
       - ./openbot/tenant:/etc/upi-openbot:ro
+  agent-gateway:
+    image: upi-nginx:1.30.8
+    build:
+      context: ./deploy
+      dockerfile: nginx.Dockerfile
+    profiles: ["openbot"]
+    networks: [case-bridge]
+    depends_on:
+      upi-monitor:
+        condition: service_healthy
+        restart: true
+    read_only: true
+    tmpfs: ["/etc/nginx/conf.d", "/var/run", "/var/cache/nginx"]
+    environment:
+      UPI_OPENBOT_BRIDGE_TOKEN: "${UPI_OPENBOT_BRIDGE_TOKEN:-}"
+    volumes:
+      - ./openbot/agent-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
   bank-gateway:
-    image: nginx:1.28-alpine
+    image: upi-nginx:1.30.8
+    build:
+      context: ./deploy
+      dockerfile: nginx.Dockerfile
     profiles: ["openbot"]
     depends_on:
       upi-monitor:
@@ -83,9 +112,15 @@ services:
     environment:
       UPI_MONITOR_PORT: "${UPI_MONITOR_PORT:-8000}"
       UPI_PUBLIC_URL: "http://${UPI_BIND_IP:-127.0.0.1}:${UPI_MONITOR_PORT:-8000}"
+      UPI_OPENBOT_AUTHORITY: "${UPI_BIND_IP:-127.0.0.1}:${UPI_OPENBOT_PORT:-3001}"
+      UPI_OPENBOT_TOKEN: "${UPI_OPENBOT_TOKEN:-}"
     volumes:
       - ./openbot/bank-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
 volumes:
   laya-models:
   payments:
   openbot-postgres:
+networks:
+  inference:
+  case-bridge:
+    internal: true

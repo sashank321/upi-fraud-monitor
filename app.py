@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import sqlite3
 from threading import Event, Thread
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -13,10 +14,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from autonomous_store import AutonomousStore
 from demo_auth import ACCOUNTS, DemoAuth
 from hosted_agent import HostedModel
-from laya_decisions import LayaDecisionEngine
+from laya_decisions import LayaDecisionEngine, SHADOW_POLICY
 from openbot_bridge import CASE_ID, OpenBotHandler
+from operations import ledger_status
 from orchestration import PaymentOrchestrator
-from payments import ORCHESTRATION_POLICY, POLICY_VERSION, PaymentError
+from payments import ORCHESTRATION_POLICY, POLICY_VERSION, SAFETY_SIGNALS, PaymentError
 from specialists import SPECIALIST_SETTINGS, SpecialistTeam
 
 
@@ -44,8 +46,20 @@ def demo_url(value, port=None):
     return f"http://{address}:{url.port}"
 
 
+def pilot_url(value):
+    url = urlsplit(value or "")
+    if (url.scheme != "https" or url.netloc != (url.hostname or "") + (f":{url.port}" if url.port else "")
+            or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*", url.hostname or "")
+            or url.path not in {"", "/"} or url.query or url.fragment):
+        raise ValueError("Set UPI_PUBLIC_URL to a canonical HTTPS pilot origin.")
+    return f"https://{url.hostname}" + (f":{url.port}" if url.port not in {None, 443} else "")
+
+
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, store, auth, model, public_url, openbot_url, specialists=None, orchestrator=None, **kwargs):
+    timeout = 10
+
+    def __init__(self, *args, store, auth, model, public_url, openbot_url, specialists=None, orchestrator=None,
+                 decision_engine=None, **kwargs):
         self.store = store
         self.auth = auth
         self.model = model
@@ -53,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         self.openbot_url = openbot_url
         self.specialists = specialists
         self.orchestrator = orchestrator
+        self.decision_engine = decision_engine
+        self.pilot = auth.pilot
         super().__init__(*args, **kwargs)
 
     def send_data(self, status, body, content_type, **headers):
@@ -61,6 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         for name, value in headers.items():
@@ -72,16 +89,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_data(status, json.dumps(data).encode(), "application/json; charset=utf-8", **headers)
 
     def check_origin(self):
+        if len(self.headers.get_all("Host", [])) != 1 or len(self.headers.get_all("Origin", [])) > 1:
+            raise PaymentError("Request headers identify an ambiguous workspace.", 403)
         port = self.server.server_port
         host = self.headers.get("Host")
         allowed = {f"localhost:{port}", f"127.0.0.1:{port}"}
-        if self.public_url:
+        if self.pilot:
+            probe = (self.command == "GET" and self.path in {"/health", "/readyz"}
+                     and ip_address(self.client_address[0]).is_loopback and host in allowed)
+            if probe and self.headers.get("Origin") is None:
+                return
+            allowed = {urlsplit(self.public_url).netloc}
+        elif self.public_url:
             allowed.add(urlsplit(self.public_url).netloc)
         if host not in allowed:
-            raise PaymentError("Use the demo URL printed by the server.", 403)
+            raise PaymentError("Use the workspace URL printed by the server.", 403)
         origin = self.headers.get("Origin")
-        if (origin is not None or self.command == "POST") and origin != f"http://{host}":
-            raise PaymentError("Request origin does not match the demo.", 403)
+        expected = self.public_url if self.pilot else f"http://{host}"
+        if (origin is not None or self.command == "POST") and origin != expected:
+            raise PaymentError("Request origin does not match the workspace.", 403)
 
     def identity(self, role=None):
         user = self.auth.session(self.headers.get("Cookie"))
@@ -102,7 +128,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.check_origin()
             url = urlsplit(self.path)
-            if url.path in {"/api/state", "/api/bank"}:
+            if (self.public_url and not self.pilot and url.path in VIEWS | {"/"}
+                    and self.headers["Host"] != urlsplit(self.public_url).netloc):
+                # OpenBot and the demo share one browser cookie across ports of the canonical host.
+                destination = self.public_url + url.path + ("?" + url.query if url.query else "")
+                self.send_data(303, b"", "text/plain", Location=destination)
+            elif url.path in {"/api/state", "/api/bank"}:
                 self.identity("bank")
                 case_id = parse_qs(url.query).get("case", [""])[0]
                 state = self.store.snapshot(case_id=case_id if CASE_ID.fullmatch(case_id) else None)
@@ -111,7 +142,16 @@ class Handler(BaseHTTPRequestHandler):
                 state["communication"] = self.communication_models()
                 state["specialists"] = state["communication"]["specialists"]
                 state["agents"] = self.orchestrator.agents() if self.orchestrator else []
+                state["sender_controls"] = self.store.controls()
+                if self.pilot:
+                    state.pop("sender_balance_reset", None)
                 self.send_json(200, state)
+            elif url.path == "/api/bank/operations":
+                self.identity("bank")
+                self.send_json(200, {"ledger": ledger_status(self.store.path), "queue": self.store.queue_status()})
+            elif url.path == "/api/bank/shadow":
+                self.identity("bank")
+                self.send_json(200, self.store.shadow_summary(SHADOW_POLICY))
             elif url.path.startswith("/api/bank/case/"):
                 self.identity("bank")
                 case_id = url.path.removeprefix("/api/bank/case/")
@@ -124,12 +164,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, self.store.review_feedback())
             elif url.path == "/api/sender":
                 self.identity("sender")
-                self.send_json(200, self.store.view("sender"))
+                self.send_json(200, {**self.store.view("sender"), "retries_enabled": not self.pilot,
+                                     "safety_options": SAFETY_SIGNALS, "controls": self.store.controls(),
+                                     "can_cancel": getattr(self.store, "autonomous", False)})
+            elif url.path.startswith("/api/receiver/receipt/"):
+                recipient = self.identity("receiver")["account"]
+                reference = url.path.removeprefix("/api/receiver/receipt/").lower()
+                receipt = self.store.receiver_receipt(reference, recipient) if CASE_ID.fullmatch(reference) else None
+                if receipt is None:
+                    raise PaymentError("No payment with this reference is recorded for this account.", 404)
+                self.send_json(200, receipt)
             elif url.path == "/api/receiver":
                 recipient = self.identity("receiver")["account"]
                 self.send_json(200, self.store.view("receiver", recipient))
             elif url.path == "/api/session":
                 self.send_json(200, {"user": self.auth.session(self.headers.get("Cookie")),
+                                     "allow_remember": not self.pilot,
                                      "accounts": [self.auth.identity(username) for username in ACCOUNTS]})
             elif url.path == "/api/openbot-access":
                 self.identity("bank")
@@ -142,6 +192,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"service": "upi-fraud-monitor", "views": sorted(VIEWS - {"/"}),
                                      "investigation_model": self.model or None, "openbot": bool(self.openbot_url),
                                      "orchestration": bool(self.orchestrator)})
+            elif url.path == "/readyz":
+                queue = self.store.queue_status()
+                model_ready = self.decision_engine is not None and self.decision_engine.ready()
+                ready = model_ready and queue["pending"] < queue["capacity"]
+                self.send_json(200 if ready else 503, {"status": "ready" if ready else "unavailable"})
             elif url.path == "/favicon.ico":
                 self.send_data(204, b"", "image/x-icon")
             elif url.path == "/" or url.path in PRIVATE_VIEWS:
@@ -179,13 +234,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json":
             raise PaymentError("Send application/json.", 415)
         try:
-            size = int(self.headers.get("Content-Length", "0"))
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,4}", lengths[0]):
+                raise ValueError
+            size = int(lengths[0])
             if not 1 <= size <= 4096:
                 raise ValueError
-            data = json.loads(self.rfile.read(size))
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError
-        except ValueError as error:
+        except TimeoutError as error:
+            raise PaymentError("The request body timed out.", 408) from error
+        except (ValueError, RecursionError) as error:
             raise PaymentError("Send a valid JSON object under 4 KB.") from error
         return data
 
@@ -203,14 +266,47 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/logout":
                 self.auth.sign_out(self.headers.get("Cookie"))
                 self.send_json(200, {}, Set_Cookie=self.auth.cookie())
+            elif self.path == "/api/sender/controls":
+                sender = self.identity("sender")
+                actor = "bank" if sender["can_switch"] else sender["username"]
+                action = data.get("action")
+                if action in ("resume", "limits"):
+                    self.auth.check_password(actor, data.get("password"))
+                self.store.change_controls(action, actor, expected_revision=data.get("revision"), limits=data.get("limits"))
+                self.send_json(200, self.store.controls())
             elif self.path == "/api/transfers":
                 self.identity("sender")
+                keys = self.headers.get_all("Idempotency-Key", [])
+                if len(keys) != 1:
+                    raise PaymentError("Send exactly one Idempotency-Key for the payment.")
                 transfer_id, created = self.store.transfer(
-                    data.get("payee"), data.get("amount"), self.headers.get("Idempotency-Key"),
+                    data.get("payee"), data.get("amount"), keys[0],
+                    safety_signals=data.get("safety_signals"),
                 )
                 self.send_json(201 if created else 200, {"id": transfer_id})
+            elif self.path.startswith("/api/transfers/") and self.path.endswith("/cancel"):
+                sender = self.identity("sender")
+                transfer_id = self.path.removeprefix("/api/transfers/").removesuffix("/cancel")
+                if not CASE_ID.fullmatch(transfer_id) or not getattr(self.store, "autonomous", False):
+                    raise PaymentError("Payment not found.", 404)
+                self.store.cancel_pending(transfer_id, "bank" if sender["can_switch"] else sender["username"])
+                self.send_json(200, {"id": transfer_id, "status": "cancelled"})
+            elif self.path.startswith("/api/transfers/") and self.path.endswith("/retry"):
+                sender = self.identity("sender")
+                if self.pilot:
+                    raise PaymentError("Submit a new payment for screening.", 403)
+                original_id = self.path.removeprefix("/api/transfers/").removesuffix("/retry")
+                if not CASE_ID.fullmatch(original_id) or not getattr(self.store, "autonomous", False):
+                    raise PaymentError("Payment not found.", 404)
+                actor = "bank" if sender["can_switch"] else sender["username"]
+                transfer_id, created = self.store.retry_reversed(
+                    original_id, data.get("payee"), data.get("amount"), data.get("confirmed"), actor,
+                )
+                self.send_json(201 if created else 200, {"id": transfer_id, "status": "settled"})
             elif self.path == "/api/bank/reset-sender-balance":
                 bank = self.identity("bank")
+                if self.pilot:
+                    raise PaymentError("Balance adjustments are disabled in pilot mode.", 403)
                 self.send_json(200, self.store.reset_sender_balance(bank["username"], data.get("expected_available")))
             elif self.path.startswith("/api/reviews/"):
                 self.identity("bank")
@@ -220,7 +316,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_json(404, {"error": "Endpoint not found."})
         except PaymentError as error:
-            self.send_json(error.status, {"error": str(error)})
+            headers = {"Retry_After": "5"} if error.status == 503 else {}
+            self.send_json(error.status, {"error": str(error)}, **headers)
         except sqlite3.Error:
             logging.exception("Payment operation failed")
             self.send_json(503, {"error": "The demo database is temporarily unavailable."})
@@ -250,35 +347,47 @@ def load_config(path):
             os.environ.setdefault(name, value)
 
 
-def serve(database, port, bind, ag_ui_port, ag_ui_internal, public_url=None, signins=None):
-    public_url = demo_url(public_url, port)
-    openbot_url = demo_url(os.getenv("UPI_OPENBOT_PUBLIC_URL"))
+def serve(database, port, bind, ag_ui_port, ag_ui_internal, public_url=None, signins=None, *, mode="demo"):
+    pilot = mode == "pilot"
+    if pilot and (ag_ui_port is not None or signins is None):
+        raise ValueError("The HTTPS pilot requires dedicated sign-ins and does not expose an AG-UI listener.")
+    public_url = pilot_url(public_url) if pilot else demo_url(public_url, port)
+    openbot_url = None if pilot else demo_url(os.getenv("UPI_OPENBOT_PUBLIC_URL"))
     store = AutonomousStore(database)
-    auth = DemoAuth(store, signins if signins else database.with_suffix(".signins.json"))
+    if pilot:
+        integrity = ledger_status(store.path, integrity_check=True)
+        if not (integrity["balanced"] and integrity["integrity_ok"]):
+            raise RuntimeError("Pilot ledger verification failed. Inspect the ledger before starting payment workers.")
+    auth = DemoAuth(store, signins if signins else database.with_suffix(".signins.json"), pilot=pilot)
     model = HostedModel.from_environment()
     specialists = SpecialistTeam()
-    orchestrator = PaymentOrchestrator(store, model, specialists, LayaDecisionEngine.from_environment())
-    token = os.getenv("UPI_OPENBOT_TOKEN", "").strip()
-    if ag_ui_port is not None and not ag_ui_internal and len(token) < 32:
-        raise ValueError("Set a private UPI_OPENBOT_TOKEN with at least 32 characters for the local AG-UI endpoint.")
+    decision_engine = LayaDecisionEngine.from_environment()
+    orchestrator = PaymentOrchestrator(store, model, specialists, decision_engine)
+    token_setting = "UPI_OPENBOT_BRIDGE_TOKEN" if ag_ui_internal else "UPI_OPENBOT_TOKEN"
+    token = os.getenv(token_setting, "").strip()
+    if ag_ui_port is not None and len(token) < 32:
+        raise ValueError(f"Set a private {token_setting} with at least 32 characters for the AG-UI endpoint.")
 
     stop = Event()
     handler = partial(Handler, store=store, auth=auth, model=model.model if model else None,
                       public_url=public_url, openbot_url=openbot_url, specialists=specialists,
-                      orchestrator=orchestrator)
+                      orchestrator=orchestrator, decision_engine=decision_engine)
     with ThreadingHTTPServer((bind, port), handler) as server:
         bridge = None
         if ag_ui_port is not None:
             agent_handler = partial(OpenBotHandler, store=store, investigator=None,
-                                    token="" if ag_ui_internal else token,
+                                    token=token,
                                     bank_url=(public_url or f"http://127.0.0.1:{server.server_port}") + "/bank",
                                     specialists=specialists)
             bridge = ThreadingHTTPServer(("0.0.0.0" if ag_ui_internal else "127.0.0.1", ag_ui_port),
                                          agent_handler)
             Thread(target=bridge.serve_forever, daemon=True).start()
         Thread(target=work_until_stopped, args=(stop, store.expire, 1), daemon=True).start()
+        Thread(target=work_until_stopped,
+               args=(stop, partial(orchestrator.run_next, "screening"), 0.2), daemon=True).start()
         for _ in range(2):
-            Thread(target=work_until_stopped, args=(stop, orchestrator.run_next, 0.4), daemon=True).start()
+            Thread(target=work_until_stopped,
+                   args=(stop, partial(orchestrator.run_next, "deliberating"), 0.4), daemon=True).start()
         Thread(target=work_until_stopped, args=(stop, auth.purge, 3600), daemon=True).start()
         print(f"UPI Fraud Monitor is running at {public_url or f'http://127.0.0.1:{server.server_port}'}", flush=True)
         try:
@@ -301,9 +410,10 @@ if __name__ == "__main__":
     parser.add_argument("--public-url", help="Demo address reachable by your team on the LAN")
     parser.add_argument("--signins", type=Path, help="Private demo credential file")
     parser.add_argument("--ag-ui-port", type=int)
-    parser.add_argument("--ag-ui-internal", action="store_true", help="Use only on the unpublished Docker network")
+    parser.add_argument("--ag-ui-internal", action="store_true", help="Use the authenticated bridge on the unpublished Docker network")
+    parser.add_argument("--mode", choices=("demo", "pilot"), default="demo")
     args = parser.parse_args()
     load_config(args.config)
     public_url = args.public_url or os.getenv("UPI_PUBLIC_URL")
     bind = "0.0.0.0" if public_url else args.bind
-    serve(args.db, args.port, bind, args.ag_ui_port, args.ag_ui_internal, public_url, args.signins)
+    serve(args.db, args.port, bind, args.ag_ui_port, args.ag_ui_internal, public_url, args.signins, mode=args.mode)

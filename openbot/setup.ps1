@@ -9,8 +9,19 @@ if (-not (Test-Path -LiteralPath $config)) {
     $template = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'env.example') -Raw
     $encryption = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $token = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $bridgeToken = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $template.Replace('KEY_ENCRYPTION_KEY=', "KEY_ENCRYPTION_KEY=$encryption").Replace(
-        'UPI_OPENBOT_TOKEN=', "UPI_OPENBOT_TOKEN=$token") | Set-Content -LiteralPath $config -Encoding utf8
+        'UPI_OPENBOT_TOKEN=', "UPI_OPENBOT_TOKEN=$token").Replace(
+        'UPI_OPENBOT_BRIDGE_TOKEN=', "UPI_OPENBOT_BRIDGE_TOKEN=$bridgeToken") | Set-Content -LiteralPath $config -Encoding utf8
+} elseif (-not (Select-String -LiteralPath $config -Pattern '^[ \t]*UPI_OPENBOT_BRIDGE_TOKEN[ \t]*=[ \t]*\S+' -Quiet)) {
+    $bridgeToken = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $existing = Get-Content -LiteralPath $config -Raw
+    if ($existing -match '(?m)^[ \t]*UPI_OPENBOT_BRIDGE_TOKEN[ \t]*=[ \t]*\r?$') {
+        $existing -replace '(?m)^[ \t]*UPI_OPENBOT_BRIDGE_TOKEN[ \t]*=[ \t]*\r?$', "UPI_OPENBOT_BRIDGE_TOKEN=$bridgeToken" |
+            Set-Content -LiteralPath $config -NoNewline -Encoding utf8
+    } else {
+        Add-Content -LiteralPath $config -Value "`nUPI_OPENBOT_BRIDGE_TOKEN=$bridgeToken" -Encoding utf8
+    }
 }
 if (-not $Start) {
     Write-Output 'Private OpenBot configuration is ready in data/openbot.env.'
@@ -22,7 +33,7 @@ foreach ($line in Get-Content -LiteralPath $config) {
     $parts = $line -split '=', 2
     if ($parts.Count -eq 2) { $settings[$parts[0].Trim()] = $parts[1].Trim().Trim('"', "'") }
 }
-$required = @('UPI_LLM_API_KEY','UPI_LLM_MODEL','CPK_INTELLIGENCE_API_KEY','KEY_ENCRYPTION_KEY')
+$required = @('UPI_LLM_API_KEY','UPI_LLM_MODEL','CPK_INTELLIGENCE_API_KEY','KEY_ENCRYPTION_KEY','UPI_OPENBOT_TOKEN','UPI_OPENBOT_BRIDGE_TOKEN')
 $missing = @($required | Where-Object { -not $settings[$_] })
 if ($missing.Count) { throw "Fill these values in data/openbot.env before starting OpenBot: $($missing -join ', ')." }
 Push-Location $project

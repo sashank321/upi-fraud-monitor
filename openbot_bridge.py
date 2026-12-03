@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler
 import json
 import re
 import sqlite3
+from threading import BoundedSemaphore
 import time
 from uuid import uuid4
 
@@ -18,6 +19,11 @@ MAX_REQUEST = 512 * 1024
 PROBE = "This is an automated connection test from OpenBot. Reply with one short word."
 STATUS = {"settled": "Settled", "held": "Held for agent review", "screening": "Screening",
           "cancelled": "Reversed", "expired": "Expired and refunded"}
+
+
+def markdown_observation(value):
+    text = re.sub(r"(?i)\b(?:https?://|www\.|mailto:)\S+", "(link removed)", value)
+    return re.sub(r"([\\`*{}\[\]<>()_~|])", r"\\\1", text)
 
 
 def previous_decision(turn):
@@ -39,7 +45,7 @@ def latest_user_text(messages):
 
 def case_summary(case):
     amount = case["amount"] / 100
-    status = "Held for bank review" if case["status"] == "held" and not case.get("phase") else STATUS[case["status"]]
+    status = payment_status(case)
     lines = [f"**{case['recipient']} · ₹{amount:,.2f}**", f"Payment status: {status}.",
              f"Case ID: `{case['id']}`"]
     if case["reasons"]:
@@ -47,15 +53,30 @@ def case_summary(case):
     report = case["report"]
     if report:
         lines.extend(["", "**Investigation advisory**" if report["mode"] == "agent" else "**Manual review**",
-                      report["summary"]])
+                      markdown_observation(report["summary"])])
         if report["trace"]:
             lines.extend(["", "Evidence reviewed: " + ", ".join(tool.replace("_", " ") for tool in report["trace"]) + "."])
+    elif case.get("release_after"):
+        lines.extend(["", "Review supports release. The payment is still within the sender cancellation window."])
     elif case["status"] == "held":
         lines.extend(["", "Investigation is pending. Check the bank dashboard for the live case."])
     return "\n".join(lines)
 
 
+def payment_status(case):
+    if case.get("cancelled_by"):
+        return "Cancelled by sender"
+    if case.get("release_after"):
+        return "Awaiting end of the sender cancellation window"
+    if case["status"] == "held" and not case.get("phase"):
+        return "Held for bank review"
+    return STATUS[case["status"]]
+
+
 class OpenBotHandler(BaseHTTPRequestHandler):
+    timeout = 10
+    active_requests = BoundedSemaphore(8)
+
     def __init__(self, *args, store, investigator, token, bank_url, specialists=None, **kwargs):
         self.store = store
         self.investigator = investigator
@@ -71,22 +92,41 @@ class OpenBotHandler(BaseHTTPRequestHandler):
         if self.path != "/ag-ui" and (not self.path.startswith("/ag-ui/") or not supported):
             self.send_error(404)
             return
-        presented = self.headers.get("Authorization", "").encode()
-        if self.token and not compare_digest(presented, f"Bearer {self.token}".encode()):
+        auth = self.headers.get_all("Authorization", [])
+        if not self.token or len(auth) != 1 or not compare_digest(auth[0].encode(), f"Bearer {self.token}".encode()):
             self.send_error(401)
             return
+        if not self.active_requests.acquire(blocking=False):
+            self.send_error(503, "The case monitor is busy")
+            return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 1 <= length <= MAX_REQUEST:
+            self.stream_request(specialist, autonomous)
+        finally:
+            self.active_requests.release()
+
+    def stream_request(self, specialist, autonomous):
+        try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
+                    or self.headers.get("Transfer-Encoding") is not None or self.headers.get_content_type() != "application/json"):
                 raise ValueError
-            body = json.loads(self.rfile.read(length))
+            length = int(lengths[0])
+            if not 1 <= length <= MAX_REQUEST:
+                raise ValueError
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError
+            body = json.loads(raw.decode("utf-8"))
             thread_id, run_id = body["threadId"], body["runId"]
             messages = body["messages"]
             if not all(isinstance(value, str) and 1 <= len(value) <= 200 for value in (thread_id, run_id)):
                 raise ValueError
             if not isinstance(messages, list):
                 raise ValueError
-        except (ValueError, KeyError, TypeError):
+        except TimeoutError:
+            self.send_error(408, "AG-UI request body timed out")
+            return
+        except (ValueError, KeyError, TypeError, RecursionError):
             self.send_error(400, "Expected an AG-UI RunAgentInput")
             return
 
@@ -109,7 +149,7 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                 self.event("TEXT_MESSAGE_CONTENT", messageId=message_id, delta=self.answer(text, actor))
             self.event("TEXT_MESSAGE_END", messageId=message_id)
             self.event("RUN_FINISHED", **identifiers)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
         except sqlite3.Error:
             self.event("RUN_ERROR", message="The case store is temporarily unavailable.")
@@ -148,6 +188,8 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                     sender = "Previous decision agent"
                 elif turn["agent"] == "system":
                     sender = "Ledger protection"
+                elif turn["agent"] == "sender":
+                    sender = "Sender cancellation" if turn["decision"] == "reverse" else "Sender confirmation"
                 elif turn["agent"] in {"laya", COORDINATOR, *SPECIALISTS}:
                     sender = PaymentOrchestrator.agent_name(turn["agent"])
                 else:
@@ -158,7 +200,7 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                 if revision:
                     model += f" · checkpoint `{revision[:12]}`"
                 decision = ("Advisory · " if turn["stage"] == "review" else "") + turn["decision"].capitalize()
-                summary = re.sub(r"([\\`*{}\[\]<>()_~|])", r"\\\1", turn["summary"])
+                summary = markdown_observation(turn["summary"])
                 yield f"**{sender} → {audience}**{model}\n\n**{decision}** · {summary}\n\n"
             if case["status"] not in {"screening", "held"} or time.monotonic() >= deadline or "watch" not in text.lower():
                 break
@@ -167,7 +209,7 @@ class OpenBotHandler(BaseHTTPRequestHandler):
         if case:
             if actor and not seen:
                 yield "This agent has no recorded reply for this case.\n\n"
-            yield f"**Payment status: {STATUS[case['status']]}.**\n\n[Open case in Bank operations]({self.bank_url}?case={transfer_id})"
+            yield f"**Payment status: {payment_status(case)}.**\n\n[Open case in Bank operations]({self.bank_url}?case={transfer_id})"
 
     def answer(self, text, specialist=None):
         if text.strip() == PROBE:

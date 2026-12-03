@@ -322,7 +322,7 @@ td button:hover { text-decoration: underline; }
 .badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .badge.held { color: #805719; background: #fff0cf; }
 .badge.settled { color: #14684f; background: #dff3e8; }
-.badge.cancelled, .badge.expired { color: #92243c; background: #fce8ec; }
+.badge.cancelled, .badge.cancelled_by_sender, .badge.expired { color: #92243c; background: #fce8ec; }
 .empty-state { border: 1px dashed #d5ccef; border-radius: 10px; padding: 16px 12px; color: var(--muted); background: #faf8ff; font-size: .83rem; }
 .case-detail { line-height: 1.46; overflow-wrap: anywhere; font-size: .84rem; }
 .case-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; padding: 12px; border-radius: 11px; background: #eee7fb; }

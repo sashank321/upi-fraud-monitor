@@ -1,6 +1,6 @@
 # UI sources
 
-[React Bits Spotlight Card](https://www.reactbits.dev/components/spotlight-card) and [Gradient Text](https://www.reactbits.dev/text-animations/gradient-text) are bundled into the React application. Their upstream license is included in [web/react-bits/LICENSE.md](web/react-bits/LICENSE.md).
+[React Bits Spotlight Card](https://www.reactbits.dev/components/spotlight-card), [Gradient Text](https://www.reactbits.dev/text-animations/gradient-text), [Glass Surface](https://www.reactbits.dev/components/glass-surface), [Stepper](https://www.reactbits.dev/components/stepper), and [Slide Commit](https://www.reactbits.dev/micro/slide-commit) are bundled into the React application. Glass Surface, Stepper, and Slide Commit use [React Bits revision a30a9da](https://github.com/DavidHDev/react-bits/tree/a30a9da9b40a91c5672fc8cd77785719e8e5b1e6/src/content). The payment slider commits after release at the end of the track or explicit keyboard confirmation. The upstream license is included in [web/react-bits/LICENSE.md](web/react-bits/LICENSE.md).
 
 - [daisyUI Modal](https://daisyui.com/components/modal/) supplies the native dialog and backdrop pattern. [daisyUI Stat](https://daisyui.com/components/stat/) supplies the figure, title and value structure for the bank summary.
 - [shadcn/ui Tabs](https://ui.shadcn.com/docs/components/tabs) supplies the segmented filter presentation. [shadcn/ui Command](https://ui.shadcn.com/docs/components/command) informs the grouped account picker and keyboard shortcut.
