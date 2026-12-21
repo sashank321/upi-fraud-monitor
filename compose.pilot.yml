@@ -1,0 +1,78 @@
+name: upi-fraud-pilot
+services:
+  laya:
+    extends:
+      file: compose.openbot.yml
+      service: laya
+    networks: [inference]
+  upi-monitor:
+    build: .
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [edge, inference]
+    restart: unless-stopped
+    depends_on:
+      laya:
+        condition: service_healthy
+    command: ["--mode", "pilot", "--bind", "0.0.0.0", "--signins", "/run/pilot-signins.json"]
+    environment:
+      UPI_PUBLIC_URL: "${UPI_PILOT_URL:?Set the canonical HTTPS pilot origin}"
+      UPI_LAYA_URL: http://laya:8090
+      UPI_LLM_API_KEY: "${UPI_LLM_API_KEY:-}"
+      UPI_LLM_MODEL: "${UPI_LLM_MODEL:-}"
+      UPI_LLM_BASE_URL: "${UPI_LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}"
+      UPI_AGENT_SIGNAL_ANALYST_KEY: "${UPI_AGENT_SIGNAL_ANALYST_KEY:-}"
+      UPI_AGENT_CASE_BRIEF_KEY: "${UPI_AGENT_CASE_BRIEF_KEY:-}"
+      UPI_AGENT_LEDGER_REVIEWER_KEY: "${UPI_AGENT_LEDGER_REVIEWER_KEY:-}"
+      UPI_AGENT_VERIFICATION_COACH_KEY: "${UPI_AGENT_VERIFICATION_COACH_KEY:-}"
+      UPI_AGENT_POLICY_EXPLAINER_KEY: "${UPI_AGENT_POLICY_EXPLAINER_KEY:-}"
+    volumes:
+      - pilot-payments:/app/data
+      - type: bind
+        source: "${UPI_PILOT_SIGNINS_FILE:?Set the path to dedicated pilot credentials}"
+        target: /run/pilot-signins.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+  gateway:
+    image: upi-nginx:1.30.8
+    build:
+      context: ./deploy
+      dockerfile: nginx.Dockerfile
+    restart: unless-stopped
+    networks: [edge]
+    depends_on:
+      upi-monitor:
+        condition: service_healthy
+        restart: true
+    ports:
+      - "${UPI_PILOT_BIND_IP:-127.0.0.1}:${UPI_PILOT_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/pilot-nginx.conf:/etc/nginx/nginx.conf:ro
+      - type: bind
+        source: "${UPI_PILOT_TLS_CERT:?Set the path to the pilot TLS certificate}"
+        target: /etc/nginx/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${UPI_PILOT_TLS_KEY:?Set the path to the pilot TLS private key}"
+        target: /etc/nginx/tls.key
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  laya-models:
+  pilot-payments:
+networks:
+  edge:
+  inference:

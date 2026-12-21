@@ -1,0 +1,73 @@
+map $http_upgrade $bank_connection {
+    default upgrade;
+    '' close;
+}
+
+map $http_origin $bank_same_origin {
+    default 0;
+    "" absent;
+    "http://${UPI_OPENBOT_AUTHORITY}" 1;
+}
+
+map "$request_method:$http_upgrade:$bank_same_origin" $bank_reject_origin {
+    default 1;
+    ~^(GET|HEAD)::absent$ 0;
+    ~:1$ 0;
+}
+
+map $http_cookie $bank_duplicate_session {
+    default 0;
+    "~(?:^|;\s*)upi_demo_session=[^;]*;(?:[^;]*;)*\s*upi_demo_session=" 1;
+}
+
+# Account access is checked by the monitor. OpenBot receives only its own cookies.
+map $http_cookie $openbot_cookies {
+    default $http_cookie;
+    "~^upi_demo_session=[^;]*$" "";
+    "~^upi_demo_session=[^;]*;\s*(?<openbot_after>.+)$" $openbot_after;
+    "~^(?<openbot_before_end>.+);\s*upi_demo_session=[^;]*$" $openbot_before_end;
+    "~^(?<openbot_before>.+?);\s*upi_demo_session=[^;]*;\s*(?<openbot_tail>.+)$" "$openbot_before; $openbot_tail";
+}
+
+log_format bank_access '$remote_addr "$request_method $uri $server_protocol" $status $body_bytes_sent';
+
+server {
+    listen 8080;
+    server_tokens off;
+    access_log /var/log/nginx/access.log bank_access;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    if ($http_host != "${UPI_OPENBOT_AUTHORITY}") { return 403; }
+    if ($bank_reject_origin) { return 403; }
+    if ($bank_duplicate_session) { return 403; }
+
+    location = /_bank_access {
+        internal;
+        proxy_pass http://upi-monitor:${UPI_MONITOR_PORT}/api/openbot-access;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host 127.0.0.1:${UPI_MONITOR_PORT};
+        proxy_set_header Origin "";
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location / {
+        auth_request /_bank_access;
+        error_page 401 403 =303 ${UPI_PUBLIC_URL}/bank;
+        proxy_pass http://openbot:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host ${UPI_OPENBOT_AUTHORITY};
+        proxy_set_header Cookie $openbot_cookies;
+        proxy_set_header X-OpenBot-Install-Token "${UPI_OPENBOT_TOKEN}";
+        proxy_set_header X-Forwarded-Host ${UPI_OPENBOT_AUTHORITY};
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $bank_connection;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}

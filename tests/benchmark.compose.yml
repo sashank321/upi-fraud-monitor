@@ -1,0 +1,14 @@
+services:
+  upi-monitor:
+    entrypoint: ["python", "-u", "/benchmark/benchmark_payments.py", "--serve", "--clock", "/run/benchmark/clock.txt"]
+    command: []
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      - ./tests:/benchmark:ro
+      - type: bind
+        source: "${UPI_BENCHMARK_CLOCK_DIR:?Set a dedicated benchmark clock directory}"
+        target: /run/benchmark
+        read_only: true
+        bind:
+          create_host_path: false

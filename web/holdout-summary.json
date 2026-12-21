@@ -1,0 +1,95 @@
+{
+  "screening": {
+    "n": 540,
+    "risk": 240,
+    "held_risk": 219,
+    "held_legit": 61,
+    "credited_risk": 21,
+    "credited_legit": 239,
+    "screen_unavailable": 0,
+    "screen_latency": {
+      "p50": 0.803,
+      "p95": 0.961,
+      "max": 1.235
+    }
+  },
+  "shadow": {
+    "scored": 540,
+    "different": 81,
+    "held_risk": 219,
+    "held_legit": 142
+  },
+  "replays": 16,
+  "riskyAmount": {
+    "minimum": 4971,
+    "maximum": 97101
+  },
+  "cohorts": [
+    {
+      "name": "Familiar purchase",
+      "difficulty": "Easy",
+      "held": 3,
+      "count": 60
+    },
+    {
+      "name": "Recurring bill",
+      "difficulty": "Easy",
+      "held": 2,
+      "count": 60
+    },
+    {
+      "name": "Reported deception",
+      "difficulty": "Easy",
+      "held": 60,
+      "count": 60
+    },
+    {
+      "name": "Quiet first payment",
+      "difficulty": "Medium",
+      "held": 11,
+      "count": 60
+    },
+    {
+      "name": "Steady recipient traffic",
+      "difficulty": "Medium",
+      "held": 45,
+      "count": 60
+    },
+    {
+      "name": "Legitimate busy session",
+      "difficulty": "Medium",
+      "held": 0,
+      "count": 60
+    },
+    {
+      "name": "Concentrated new-recipient traffic",
+      "difficulty": "Medium",
+      "held": 58,
+      "count": 60
+    },
+    {
+      "name": "Risky burst across recipients",
+      "difficulty": "Medium",
+      "held": 54,
+      "count": 60
+    },
+    {
+      "name": "Risky split payments",
+      "difficulty": "Medium",
+      "held": 47,
+      "count": 60
+    }
+  ],
+  "reviewSample": {
+    "risky": 8,
+    "riskyReturned": 8,
+    "legitimate": 8,
+    "legitimateReturned": 8
+  },
+  "falseHoldCluster": {
+    "name": "Steady recipient traffic",
+    "count": 45,
+    "total": 60,
+    "lowConfidence": 37
+  }
+}
