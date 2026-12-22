@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 data/
+/pre-backend-audit-*.sqlite3
 .venv/
 node_modules/
 web/ui.js

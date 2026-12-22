@@ -2,6 +2,8 @@
 
 A simulated UPI workspace with React, React Bits, SQLite, hosted NVIDIA models, and CopilotKit OpenBot. The local [Laya engine](https://github.com/NandhaKishorM/laya) screens ordinary transfers of ₹250 or more and confirmed retries. Sender safety reports can stop payments immediately. The ledger can return a hold early when the review cannot meet the release requirements. [Architecture, measured call counts and limitations](docs/PAYMENT-FLOW.md)
 
+For development status, setup, evaluation results and remaining work, see the [project handoff](docs/HANDOFF.md).
+
 ## Run the workspace
 
 Start Docker Desktop, then run this from the project directory in PowerShell 7.
