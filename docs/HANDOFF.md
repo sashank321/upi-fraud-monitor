@@ -8,7 +8,7 @@ The project demonstrates fraud-risk decisions and simulated payment accounting. 
 
 ## Run and develop
 
-From the repository root in PowerShell 7, with Docker Desktop running:
+From the repository root in Windows PowerShell 5.1 or PowerShell 7, with Docker Desktop running:
 
 ```powershell
 .\openbot\setup.ps1 -Start

@@ -6,13 +6,13 @@ For development status, setup, evaluation results and remaining work, see the [p
 
 ## Run the workspace
 
-Start Docker Desktop, then run this from the project directory in PowerShell 7.
+Start Docker Desktop, then run this from the project directory in Windows PowerShell 5.1 or PowerShell 7.
 
 ```powershell
 .\openbot\setup.ps1 -Start
 ```
 
-Open the workspace address printed by setup. The default is `http://127.0.0.1:8000`. For the same-network demo, `UPI_BIND_IP` in the private configuration contains the host’s Wi-Fi IPv4 address. First startup downloads the pinned checkpoint and waits for Laya to load. Docker keeps the model cache in a named volume.
+Open the workspace address printed by setup. The default is `http://127.0.0.1:8000`. For the same-network demo, `UPI_BIND_IP` in the private configuration contains the host’s Wi-Fi IPv4 address. If that address is no longer current, setup warns and starts on `127.0.0.1`. First startup downloads the pinned checkpoint and waits for Laya to load. Docker keeps the model cache in a named volume.
 
 Sign in as `bank` using its password from `data/demo.signins.json` and leave **Remember me** selected. The top-right picker or **Ctrl+K** switches between Bank, Sender, and each Receiver profile in that browser. The remembered cookie lasts up to one year. **Log out** immediately revokes the session. Dedicated sender and receiver credentials open only their own screens.
 
