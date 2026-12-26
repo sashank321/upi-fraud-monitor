@@ -92,6 +92,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 ## Supporting documents
 
+- [Project journey: the start, the changes, the mistakes and the direction](PROJECT-JOURNEY.md)
 - [Trained risk score, evaluation and limitations](RISK-SCORING.md)
 - [Comparison of rules, Laya and reviewers](PIPELINE-COMPARISON.md)
 - [Swapped QR code protection](QR-SAFETY.md)

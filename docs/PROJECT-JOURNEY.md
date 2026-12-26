@@ -1,0 +1,72 @@
+# Project journey
+
+What existed at the start, what changed and why, what went wrong, and where the project goes next. Last updated 26 December 2026.
+
+All money, accounts and evidence in this project are simulated. [What is missing for real use](REAL-WORLD-READINESS.md)
+
+## 1. What was there at the start
+
+The starting point is commit `a5d1a8a` (22 December 2026). It was already a substantial, working simulator:
+
+- Sender, receiver and bank screens in React, with a Python server and a SQLite ledger that always balanced.
+- Fraud rules for unusual amounts, bursts and split payments.
+- **Laya**, a local AI model that screened payments of ₹250 or more.
+- Six AI reviewers for held payments, and OpenBot to replay cases.
+- Spending limits, a stop switch, cancellation, scam reports, retries, and an HTTPS pilot setup.
+- 76 recorded passing tests, a synthetic benchmark and honest notes on its limits.
+
+An advisory risk score and backup AI providers were added on 23 December, alongside the first review. They were not part of the work described below.
+
+## 2. What the first review found
+
+| Finding | Evidence |
+| --- | --- |
+| Held payments were never released | All 11 reviewed payments in the demo history were returned, as were 10 more on test copies |
+| Reviewers treated harmless facts as danger | One rejected ₹253.21 because the usual amount was ₹256.40 |
+| Laya's final decision was close to random | Its median score was 0.68 for ordinary and 0.69 for risky payments, with all reviewers approving |
+| Some AI models no longer worked | Several timed out or returned errors on every call |
+| The start script failed on this computer | It needed PowerShell 7 and used an old Wi-Fi address |
+
+## 3. What was done, in order, and why
+
+| Step | Why | Result |
+| --- | --- | --- |
+| Clarified the reviewer prompt and made Laya's final choice advisory | Honest payments could not get through | Ordinary held payments were released on test copies |
+| Replaced dead models and fixed the start script | Reviews were slow and the app would not start | No reviewer failed in the repeated test |
+| Compared rules, Laya and reviewers | To learn whether the AI earns its place | **It added almost nothing.** The six reviewers mostly repeated the rules |
+| Added simulated device, account age and scam report evidence | Reviewers with the same facts reach the same answer | Correct decisions on 80 new payments rose from 24 to 67. A one-line rule using the same evidence scored 65 |
+| Gave each reviewer one job and its own evidence | To make their opinions independent | Unanimous panels fell from 60% to 16% |
+| Limited what reviewers can clear to ₹20,000 | A check released ₹90,000 despite three warnings | Warned payments above the limit are returned |
+| Built protection against swapped shop QR codes | Small, normal-looking payments pass every amount check | A code that belongs to someone else cannot be paid in this app |
+| Limited wrong passwords per account | One person could lock everyone out | Only the targeted account is limited |
+| Added a GitHub test workflow and a readiness list | To catch regressions and be clear about limits | The workflow starts once the code is pushed |
+
+Full numbers and limits are in the [comparison](PIPELINE-COMPARISON.md) and [QR safety](QR-SAFETY.md) documents.
+
+## 4. Mistakes made along the way
+
+- **Laya was credited too early.** An interim update said it helped with new kinds of fraud. The complete data showed it held every unfamiliar payment, good or bad.
+- **A recommendation left out its test range.** "No extra risky payments" was true only up to ₹20,000. The ₹90,000 case was found afterwards.
+- **The first QR version was described too generously.** Attacking it showed that one person could frame an innocent account, raise false alarms or, as a shop, block other shops' checks. The alert also closed too easily, and most of the shopkeeper screen was in English.
+- **It protected the wrong person first.** Most customers use other UPI apps, so a check inside this app would rarely be seen. The shopkeeper needs protection that works whichever app the customer uses.
+
+## 5. Work in progress
+
+These items are not finished until their tests pass and this section is updated.
+
+1. Close the QR holes. A customer's scan never accuses an account, and two shops must each confirm. Limits apply per person. Closing an alert needs a scan of the counter code and a confirmation.
+2. Warn a shopkeeper when payments go quiet, by comparing recent hours with the same hours on earlier days.
+3. Measure that warning's false alarms and delay on simulated shops.
+4. Translate and speak the whole shopkeeper card in English, Hindi and Telugu.
+5. Repeat the 80-payment reviewer test, because one reviewer's instructions changed after the last run.
+
+## 6. Direction from here
+
+**The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
+
+1. **Next in the code:** ask the sender to confirm a payment from a new phone instead of returning it. Translate the rest of the app.
+2. **Next with people:** show the shopkeeper screen to two or three real vendors. Have native speakers check the Hindi and Telugu. Change the design based on what confuses them.
+3. **First real pilot:** the QR check and quiet-payment warning with a few shops that agree. Neither needs AI or moves money. The quiet-payment warning needs the shop's payment records, which only its bank or payment provider can supply.
+4. **Only with a licensed partner:** real payment data, silent testing beside live payments, a privacy and security review, and legal advice on holding payments.
+
+The AI reviewers stay as a way to explain decisions. They should not decide on real money unless they clearly beat simple rules on confirmed real cases.
