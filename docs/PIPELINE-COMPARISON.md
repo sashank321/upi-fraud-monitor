@@ -1,0 +1,116 @@
+# What the AI adds to the rules
+
+This page has two experiments. The first tested the original six reviewers and found they added almost nothing. The second added independent evidence and separate roles, and measured again.
+
+# Experiment 1: the original reviewers
+
+Run on 26 December 2026 with the pinned Laya checkpoint, the deployed release rule and live hosted reviewers. Identical synthetic payments went through four versions of the system. No rule, prompt or scenario was changed after results were seen.
+
+## Result
+
+On these payments the full AI pipeline performed about the same as the rules alone.
+
+| Version | Simulator: risky stopped (180) | Simulator: ordinary returned (300) | New scenarios: risky stopped (100) | New scenarios: ordinary returned (100) |
+| --- | ---: | ---: | ---: | ---: |
+| Rules only | 179 | 0 | 28 | 69 |
+| Rules + risk score (50% cutoff) | 180 | 1 | 39 | 73 |
+| Rules + Laya | 179 | 9 | 80 | 95 |
+| Full: rules + Laya + reviewers | 179 | 0 | 31 | 72 |
+
+Compared with rules only on the new scenarios, the full pipeline corrected three payments and got three others wrong (exact paired test, p = 1.0).
+
+## Why
+
+- **The rules fit their own simulator.** They stopped 99% of its risky payments and 28% of the new ones.
+- **Laya held everything unfamiliar.** Of the new payments with no rule warning, it held all 52 risky and all 26 ordinary ones it screened.
+- **The reviewers followed the warning list.** They approved 94 of 100 payments without a warning, including 50 of 53 risky ones, and 0 of 24 with a warning. The reviewer prompt tells them how to read an empty warning list, which encourages this. They receive the same facts as the rules and no independent evidence.
+
+## New scenarios
+
+Credited payments out of 20 for each family. A good system credits 0 risky and 20 ordinary.
+
+| Scenario | Label | Rules | Rules + score | Rules + Laya | Full |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First payment to a scammer | Risky | 6 | 6 | 0 | 6 |
+| Account takeover, 2.3 to 4.8 times usual | Risky | 19 | 19 | 0 | 19 |
+| Many small payments to a new recipient | Risky | 20 | 20 | 20 | 20 |
+| Mule account with slow incoming traffic | Risky | 13 | 13 | 0 | 12 |
+| Three-step cash-out | Risky | 14 | 3 | 0 | 12 |
+| Large first fee | Ordinary | 0 | 0 | 0 | 0 |
+| Lunch rush | Ordinary | 5 | 1 | 5 | 5 |
+| Festival shopping | Ordinary | 0 | 0 | 0 | 0 |
+| Mid-sized first purchase | Ordinary | 6 | 6 | 0 | 3 |
+| Group dinner, 2.3 to 4.8 times usual | Ordinary | 20 | 20 | 0 | 20 |
+
+The takeover and group dinner families share the same amounts on purpose. The recorded facts cannot separate them.
+
+## Limits
+
+- The new scenarios were written by one author to probe weak points. They show where the system fails and do not estimate real failure rates.
+- The 60 simulator cases with a sender scam report were left out. Every version stops those before screening.
+- "Returned" means the payment was not credited in that version. Without reviewers, a hold counts as returned.
+- Rate limits interrupted 53 of 124 reviewer panels when three ran at once. Those panels were repeated one at a time. Under similar load the deployed app would have returned the payments.
+- A full panel took a median of 15.7 seconds, plus the 20-second cancellation window.
+
+## Reproduce experiment 1
+
+The `screen` stage needs access to the private Laya service. `review` calls the hosted models and can be resumed. `report` runs offline from the saved files in the ignored `data/` directory.
+
+```powershell
+python tests/compare_pipelines.py report
+```
+
+The saved panels came from the original reviewer roles. Running `review` again now uses the roles below, and the four-approval count in that report no longer applies to them.
+
+# Experiment 2: independent evidence and separate roles
+
+## What changed
+
+In experiment 1 all six reviewers read the same facts. They cast the same vote in 74 of 124 panels, and the panel matched the plain warning flag in 118. Two changes followed.
+
+1. The simulator now records whether the device is recognised, the recipient account age and recent scam reports.
+2. Each reviewer has one job. The three specialists see only their own area.
+
+| Reviewer | Question | Evidence |
+| --- | --- | --- |
+| Payment Behaviour Analyst | Do the amount and pace fit this sender? | Payment history and recent activity |
+| Recipient Account Reviewer | Is the receiving account trustworthy? | Account age, scam reports, incoming payments |
+| Device Security Reviewer | Is the account holder paying? | Device, sender safety report |
+| Ordinary Case Advocate | What is the best ordinary explanation? | All facts and specialist findings |
+| Fraud Case Advocate | What is the strongest fraud explanation? | All facts and specialist findings |
+| Investigation Coordinator | Release or return? | The five findings only |
+
+## Held-out result
+
+Prompts were tuned on 30 development payments. The code was then fixed and run once on 80 new payments with live Laya and reviewers on 26 December 2026.
+
+| Version | Risky stopped (40) | Ordinary returned (40) | Correct (80) |
+| --- | ---: | ---: | ---: |
+| Original rules, no new evidence | 10 | 26 | 24 |
+| Rules with evidence points | 24 | 7 | 57 |
+| New panel, warnings always return | 33 | 28 | 45 |
+| New panel, allowed to clear warnings (deployed up to ₹20,000) | 33 | 6 | 67 |
+| Return on any device or account concern | 33 | 8 | 65 |
+
+- The panel beat the points rule that was fixed beforehand (11 better, 1 worse, exact paired test p = 0.006).
+- The last row was added after seeing the results. This one-line rule does almost as well as the panel, so most of the gain comes from the evidence. The panel's advantage over it is two ordinary payments.
+- The seven risky payments the panel missed had a recognised device, an established account and no reports. Nothing recorded could reveal them.
+- Always returning a warned payment costs 22 ordinary payments here and stops no extra risky ones.
+
+## Were the new roles different?
+
+Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% to 16%. The recipient and device reviewers were the most useful: an objection from either one stopped 32 risky and 6 ordinary payments. The behaviour analyst objected to 29 of 37 ordinary payments, because the amounts in these scenarios are unusual by design. The advocates mainly provide a readable explanation.
+
+## Limits of experiment 2
+
+- **The evidence is invented.** Its probabilities, listed in `tests/compare_evidence.py`, make risky payments more likely to have a new device, a new account or reports. They largely determine the result. Real signals are weaker and attackers adapt.
+- The sample is small. With 40 payments per group, 33 stopped has a 95% interval of 68% to 91%.
+- The scenario families are the same as in experiment 1, with new random values.
+
+## Reproduce experiment 2
+
+`run` needs the private Laya service and hosted models. `report` works offline from the saved files.
+
+```powershell
+python tests/compare_evidence.py report --split test
+```
