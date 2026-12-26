@@ -846,7 +846,7 @@ function CaseEvidence({ detail }) {
     {(screen || last) && <div className="decision-summary">
       <strong>{last ? "Recorded decision" : "Screening result"}</strong>
       <p>{(last || screen).summary}</p>
-      {reviewTurns.length > 0 && <small>{agree} of {reviewTurns.length} recorded votes support release. Release requires six valid assessments, four approvals and a valid decision from Laya.</small>}
+      {reviewTurns.length > 0 && <small>{agree} of {reviewTurns.length} recorded votes support release. Release requires six valid assessments, four approvals and no recorded warnings. Laya’s final choice is advisory.</small>}
     </div>}
     <ShadowCase screen={screen} awaiting={isPendingPayment(detail) && !screen} />
     {detail.journal?.length > 0 && <details className="posting-details"><summary>Ledger postings · {detail.journal.length}</summary>
@@ -1151,7 +1151,7 @@ const walkthroughs = [{
   steps: [
     ["The amount is reserved", "The sender confirms ₹45,000 to the canteen. The sender’s available balance falls while the bank checks the payment."],
     ["Laya flags the outlier", "A payment of ₹45,000 is far above the ₹485 usual amount in this example. The bank records the mismatch and starts a review."],
-    ["Six reviewers examine the hold", "The coordinator and five specialists share findings about the amount, ledger and verification evidence. Laya makes the final decision under the release policy."],
+    ["Six reviewers examine the hold", "The coordinator and five specialists share findings about the amount, ledger and verification evidence. Release needs six valid assessments, four approvals and no recorded warnings. Laya adds an advisory choice."],
     ["The reservation goes back to the sender", "The anomaly stays unexplained in this example. The sender gets the reservation back and the canteen has no credit."],
   ],
 }, {
@@ -1301,7 +1301,7 @@ function Guide() {
     <section className="guide-section" aria-labelledby="guide-agents"><div className="guide-section-heading">
       <h2 id="guide-agents">Who makes each decision?</h2><p>After safety and spending checks, Laya screens payments of ₹250 or more, confirmed retries and smaller payments with unusual activity. Releasing a hold requires six valid reviews, at least four approvals and Laya’s approval. If those conditions become impossible, the ledger returns the funds early.</p></div>
       <div className="guide-agents">{data?.agents.map((agent) => <Card key={agent.id} className="guide-agent">
-        <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Screening and final decision" : "Advises on held payments"}</small></span>
+        <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Screening and final advice" : "Advises on held payments"}</small></span>
           <span className="guide-expand" aria-hidden="true">+</span></summary>
           <div className="guide-disclosure"><p>{agent.role}</p><code>{agent.model || "Awaiting provider configuration"}</code>
             {agent.fallback_model && <small className="fallback-label">Fallback · {agent.fallback_model}</small>}

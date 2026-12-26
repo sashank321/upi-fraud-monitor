@@ -92,6 +92,12 @@ def screening_context(case):
     return routine, quiet_first, reasons
 
 
+def recorded_warnings(case, turns):
+    """Preserve the warnings stored at screening when a case resumes after a policy change."""
+    screen = next((t.get("assessment", {}) for t in turns if t["stage"] == "screen"), {})
+    return screen["risk_reasons"] if "risk_reasons" in screen else screening_context(case)[2]
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -191,9 +197,7 @@ class LayaDecisionEngine:
             recent_volume = history.get("recent_amount_paise_10m", 0)
             state += (f" In the preceding 10 minutes the sender made {recent_payments} other attempts "
                       f"totaling {recent_volume / 100:,.2f} rupees.")
-            # Preserve the actual screening evidence when resuming a case after a policy change.
-            screen = next((t.get("assessment", {}) for t in turns if t["stage"] == "screen"), {})
-            reasons = screen["risk_reasons"] if "risk_reasons" in screen else screening_context(case)[2]
+            reasons = recorded_warnings(case, turns)
             if reasons:
                 state += " Recorded screening signals: " + "; ".join(reasons) + "."
             else:
@@ -255,8 +259,9 @@ class LayaDecisionEngine:
         elif quiet_first:
             minimum = QUIET_FIRST_CLEAR_MIN
         abstained = bool(answer.get("abstain") or answer.get("unbound"))
-        if abstained or confidence < minimum:
-            decision = "hold" if stage == "screen" else "reverse"
+        # The final choice is advisory. PaymentOrchestrator applies the release rule.
+        if stage == "screen" and (abstained or confidence < minimum):
+            decision = "hold"
         summary = f"Laya selected {choice} ({confidence:.1%} confidence in that choice)."
         if decision != choice:
             summary += f" Confidence safeguard applied: {decision}."
@@ -272,7 +277,7 @@ class LayaDecisionEngine:
         elif quiet_first and decision == "clear":
             summary += " This small first payment is below the sender’s usual amount and recent activity is quiet."
         assessment = {"checkpoint_revision": REVISION, "raw_choice": choice, "probabilities": probabilities,
-                      "choice_minimum": minimum, "routine_history": routine, "quiet_first_payment": quiet_first,
+                      "choice_minimum": minimum if stage == "screen" else None, "routine_history": routine, "quiet_first_payment": quiet_first,
                       "risk_reasons": reasons, "usage": result.get("usage", {})}
         if stage == "screen" and case:
             assessment["screening_policy"] = SCREENING_POLICY

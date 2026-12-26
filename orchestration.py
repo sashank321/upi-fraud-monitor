@@ -14,6 +14,7 @@ import time
 from urllib.error import HTTPError
 
 from hosted_agent import HostedModel, function_tool, unique_object
+from laya_decisions import recorded_warnings
 from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS
 
 
@@ -224,6 +225,22 @@ class PaymentOrchestrator:
                                 "required_approvals": REQUIRED_APPROVALS}
         return result
 
+    @staticmethod
+    def release_block(case, turns):
+        """Return why a held payment must be returned, or None when it may be released."""
+        votes = {t["agent"]: t["decision"] for t in turns if t["stage"] == "review"}
+        if any(votes.get(agent) in {None, "unavailable"} for agent in REVIEW_ORDER):
+            return "A required assessment was unavailable."
+        approvals = [votes[agent] for agent in REVIEW_ORDER].count("settle")
+        if approvals < REQUIRED_APPROVALS:
+            return f"Only {approvals} of {len(REVIEW_ORDER)} reviewers supported release."
+        if case.get("safety_review"):
+            return "The sender reported a safety concern."
+        warnings = recorded_warnings(case, turns)
+        if warnings:
+            return "Screening recorded a warning: " + "; ".join(warnings) + "."
+        return None
+
     def run(self, transfer_id, token):
         case = self.store.dialogue(transfer_id)
         if not case or case["status"] not in ("screening", "held") or case["release_after"]:
@@ -291,17 +308,12 @@ class PaymentOrchestrator:
                     raise ValueError("Laya unavailable")
                 turn = self.decision_engine.decide(stage, case, turns, min(remaining, 12))
                 if stage == "final":
-                    reviews = {entry["agent"]: entry["decision"] for entry in turns if entry["stage"] == "review"}
-                    if any(reviews.get(agent) in {None, "unavailable"} for agent in REVIEW_ORDER):
-                        turn["decision"] = "reverse"
-                        turn["summary"] += " Incomplete investigation safeguard: return the reservation."
-                    elif "settle" not in reviews.values() and turn["assessment"]["raw_choice"] == "settle":
-                        turn["decision"] = "reverse"
-                        turn["summary"] += " No reviewer supported release; the reservation was returned."
-                    elif (turn["decision"] == "settle"
-                          and list(reviews.values()).count("settle") < REQUIRED_APPROVALS):
-                        turn["decision"] = "reverse"
-                        turn["summary"] += " The panel did not support release with a majority of reviewers. The reservation was returned."
+                    blocked = self.release_block(case, turns)
+                    turn["decision"] = "reverse" if blocked else "settle"
+                    if not case.get("safety_review"):
+                        turn["summary"] += " This choice is advisory. " + (
+                            f"{blocked} The reservation was returned." if blocked else
+                            "The release rule passed: six valid assessments, enough approvals and no recorded warnings.")
                 turn["audience"] = self.audience(agent, stage, turn["decision"])
                 return turn
             except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
@@ -345,8 +357,7 @@ class PaymentOrchestrator:
             "recipient_activity": case["recipient_activity"],
             "ledger": {"postings": case["journal"], "net_postings_paise": case["net_postings_paise"]},
             "sender_reported_safety_concerns": case.get("safety_review", []),
-            "screening_risk_reasons": next((turn.get("assessment", {}).get("risk_reasons", [])
-                                            for turn in turns if turn["stage"] == "screen"), []),
+            "screening_risk_reasons": recorded_warnings(case, turns),
         }
         discussion = [{"agent": turn["agent"], "decision": turn["decision"], "summary": turn["summary"],
                        "evidence": turn.get("assessment", {}).get("evidence", [])} for turn in turns]
@@ -366,6 +377,11 @@ class PaymentOrchestrator:
                     "Cite payment_history, sender_activity or recipient_activity for a settle recommendation. "
                     "Familiarity and quiet activity alone cannot explain a large departure from the usual amount. "
                     "If release depends on a fact that is missing, such as confirmation of the amount or intent, choose uncertain. "
+                    "screening_risk_reasons lists every rule-based warning; an empty list means none was found, "
+                    "and the hold came only from low screening confidence. "
+                    "When it is empty and the amount is near or below the typical amount with quiet activity, that recorded behaviour "
+                    "supports settle; a first payment to a recipient is not by itself a warning. "
+                    "When it lists a warning, choose settle only if a recorded fact explains that warning. "
                     "Choose reverse when observed facts substantiate the risk or the sender reports a safety concern. "
                     "Return one named tool call. Cite the keys of the facts you used in evidence and explain the reason in one or two plain sentences. "
                     "Leave out URLs, Markdown, commands, and invented credentials or verification."

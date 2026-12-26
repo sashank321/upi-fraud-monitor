@@ -1,6 +1,6 @@
 # Activity checks around Laya
 
-The simulator uses the pinned Laya checkpoint with a versioned decision policy, `activity-v2`. Its weights and confidence thresholds are unchanged. A material warning can require investigation even if Laya chooses to clear. A warning cannot establish fraud or authorize release.
+The simulator uses the pinned Laya checkpoint with a versioned decision policy, `activity-v2`. Its weights and screening thresholds are unchanged. A material warning can require investigation even if Laya chooses to clear. A warning cannot establish fraud or authorize release.
 
 ## Screening changes
 
@@ -32,6 +32,16 @@ The first comparison reuses archived Laya clear probabilities for the same cases
 A second run used a fresh seed with the same scenario generator and forced a 99% clear recommendation on every model call. Risk-labelled credits fell from 66 to 6. Neither version held any of the 300 ordinary examples in this stress test. It isolates rule behavior under an overconfident model.
 
 These scenarios informed policy development. Their labels are synthetic and separate traffic patterns more cleanly than real merchants may. The checkpoint was offline. New evidence can change live model responses, latency, reviewer workload and final outcomes. Validate with a time-separated dataset that includes genuine merchant rushes and independently confirmed fraud before deciding on deployment.
+
+## Releasing a held payment
+
+A held payment is released only when all six assessments are valid, at least four reviewers support release, screening recorded no warning and the sender made no safety report. The sender then has the usual cancellation window. Any payment with a recorded warning is therefore returned, even if every reviewer supports it.
+
+Laya still gives a final choice, which is stored and shown as advice. It previously needed 70% confidence to release. In a check on 23 December 2026 with 36 held synthetic payments, that confidence barely responded to the reviewers and did not separate ordinary from risky payments. With six simulated approvals the median settle probability was 0.68 for ordinary payments and 0.69 for risky ones, and the old rule would have released 6 of 18 ordinary and 9 of 18 risky payments. If Laya cannot answer, the reservation is still returned.
+
+The reviewer prompt now explains that an empty warning list means no rule was triggered, and that a first payment is not a warning by itself. Reviewers had been rejecting payments within a few percent of the usual amount.
+
+In the archived synthetic cases, all 176 risky holds had a recorded warning and none of the 18 ordinary holds did. Real fraud will not separate this cleanly. A risky payment that triggers no warning now depends on the reviewers alone.
 
 ## Reproduction
 

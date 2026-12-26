@@ -83,9 +83,9 @@ class AutonomyTest(unittest.TestCase):
         orchestrator.run_next("deliberating")
 
     def test_panel_responds_in_order_and_settles_only_once(self):
-        transfer_id, _ = self.store.transfer("canteen", 1000000, "request")
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
         self.assertEqual(self.store.investigation_case(transfer_id)["status"], "screening")
-        self.assertEqual(self.store.transfer("canteen", 1000000, "request"), (transfer_id, False))
+        self.assertEqual(self.store.transfer("canteen", 45000, "request"), (transfer_id, False))
         with self.assertRaises(PaymentError):
             self.store.resolve(transfer_id, "release", "bypass", True)
         orchestrator = self.orchestrator("settle")
@@ -116,8 +116,8 @@ class AutonomyTest(unittest.TestCase):
                 self.assertIn(f"{name}: settle. Evidence categories: payment_history.", decision_evidence)
                 self.assertNotIn(name + " assessment.", decision_evidence)
             prior_stages.extend(group)
-        self.assertIn("Recorded screening signals: Amount far exceeds the usual payment.", decision_evidence)
-        self.assertEqual(self.store.view("receiver", "canteen")["account"]["available"], 1000000)
+        self.assertIn("Screening recorded no material rule-based warning.", decision_evidence)
+        self.assertEqual(self.store.view("receiver", "canteen")["account"]["available"], 45000)
         self.process_payment(orchestrator)
         self.assertEqual(len(self.store.dialogue(transfer_id)["turns"]), len(REVIEW_ORDER) + 2)
         self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
@@ -183,6 +183,8 @@ class AutonomyTest(unittest.TestCase):
                 raise TimeoutError("Test did not release the reviewers.")
             return "reverse"
 
+        for provider in orchestrator.providers.values():
+            provider.reply = lambda choices: "reverse"
         orchestrator.providers[COORDINATOR].reply = wait_for_review
         with ThreadPoolExecutor(max_workers=2) as workers:
             reviews = [workers.submit(orchestrator.run_next, "deliberating") for _ in held]
@@ -463,19 +465,60 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(self.store.view("sender")["account"]["available"], 10000000)
         self.assertEqual(self.store.view("receiver", "rent")["account"]["available"], 0)
 
-    def test_uncertain_clear_and_settle_do_not_release_funds(self):
+    def test_final_laya_choice_is_advisory(self):
         transfer_id, _ = self.store.transfer("canteen", 45000, "request")
         orchestrator = self.orchestrator("settle", screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=0.51)
-        self.laya.results["final"] = checkpoint_response("final", "settle", probability=0.51)
+        self.laya.results["final"] = checkpoint_response("final", "reverse", probability=0.61)
         self.process_payment(orchestrator)
         case = self.store.dialogue(transfer_id)
-        self.assertEqual(case["status"], "cancelled")
+        self.assertEqual(case["status"], "settled")
         self.assertEqual((case["turns"][0]["assessment"]["raw_choice"], case["turns"][0]["decision"]),
                          ("clear", "hold"))
         self.assertEqual((case["turns"][-1]["assessment"]["raw_choice"], case["turns"][-1]["decision"]),
-                         ("settle", "reverse"))
+                         ("reverse", "settle"))
+        self.assertIn("advisory", case["turns"][-1]["summary"])
+
+    def test_recorded_warning_returns_funds_despite_unanimous_approval(self):
+        transfer_id, _ = self.store.transfer("canteen", 1000000, "request")
+        self.process_payment(self.orchestrator("settle"))
+        case = self.store.dialogue(transfer_id)
+        self.assertEqual(case["status"], "cancelled")
+        self.assertEqual([turn["decision"] for turn in case["turns"][1:-1]], ["settle"] * len(REVIEW_ORDER))
+        self.assertEqual(case["turns"][-1]["decision"], "reverse")
+        self.assertIn("Screening recorded a warning: Amount far exceeds the usual payment", case["turns"][-1]["summary"])
         self.assertEqual(self.store.view("sender")["account"]["available"], 10000000)
+
+    def test_final_laya_outage_returns_funds(self):
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
+        orchestrator = self.orchestrator("settle")
+        self.laya.results["final"] = TimeoutError("Laya service did not answer")
+        self.process_payment(orchestrator)
+        self.assertEqual(self.store.dialogue(transfer_id)["status"], "cancelled")
+        self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
+
+    def test_release_block_checks_every_condition(self):
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
+        case = self.store.dialogue(transfer_id)
+        screen = {"stage": "screen", "agent": "laya", "decision": "hold", "assessment": {"risk_reasons": []}}
+
+        def turns(*votes, screen=screen):
+            return [screen, *({"stage": "review", "agent": agent, "decision": vote}
+                              for agent, vote in zip(REVIEW_ORDER, votes))]
+
+        approve = ["settle"] * 4 + ["reverse", "uncertain"]
+        block = PaymentOrchestrator.release_block
+        self.assertIsNone(block(case, turns(*approve)))
+        self.assertIn("Only 3 of 6", block(case, turns(*["settle"] * 3, *["uncertain"] * 3)))
+        self.assertIn("unavailable", block(case, turns(*["settle"] * 5, "unavailable")))
+        self.assertIn("unavailable", block(case, turns(*["settle"] * 5)))
+        self.assertIn("safety concern", block({**case, "safety_review": ["Reported"]}, turns(*approve)))
+        flagged = {**screen, "assessment": {"risk_reasons": ["Burst"]}}
+        self.assertIn("Burst", block(case, turns(*approve, screen=flagged)))
+        # Older cases without stored warnings are checked against the current screening rules.
+        legacy = {**screen, "assessment": {}}
+        self.assertIsNone(block(case, turns(*approve, screen=legacy)))
+        self.assertIn("Amount far exceeds", block({**case, "amount": 1000000}, turns(*approve, screen=legacy)))
 
     def test_release_requires_support_from_the_completed_panel(self):
         transfer_id, _ = self.store.transfer("canteen", 4500000, "request")
@@ -592,7 +635,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
 
     def test_lease_reclaim_replays_recorded_turns_without_double_settlement(self):
-        transfer_id, _ = self.store.transfer("canteen", 1000000, "request")
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
         _, screening_token = self.store.claim_run("screening")
         orchestrator = self.orchestrator("settle")
         turn = {"stage": "screen", "agent": "laya", "model": MODEL, "audience": "Investigation Coordinator",

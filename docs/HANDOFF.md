@@ -61,14 +61,14 @@ flowchart TD
 
 - Sender reports can halt pending payments to a recipient without creating a transfer. Pending reservations return atomically, and reports temporarily pause further payments to that recipient.
 - Confirmed retries go through screening with an idempotent link to the original reversal. The HTTPS pilot disables confirmed retries.
-- The orchestrator stops a review when a required assessment is unavailable or the necessary approvals become impossible. Release of a held payment requires six valid assessments, four approvals, a positive final Laya decision and the sender cancellation window.
+- The orchestrator stops a review when a required assessment is unavailable or the necessary approvals become impossible. Release of a held payment requires six valid assessments, four approvals, no recorded screening warnings and the sender cancellation window. Laya’s final choice is advisory ([evidence](DECISION-POLICY.md#releasing-a-held-payment)).
 - Small payments use activity checks before the direct admission path. Screening incorporates sender activity, repeated payments, recipient concentration and relevant historical context.
 - Bank case evidence includes corresponding half-hour traffic over the previous seven days when a recipient burst is detected. This context supports investigation into legitimate merchant activity.
-- The pinned Laya model is `convaiinnovations/laya` at revision `e333cb7c823cd1787276228260f56d02fbf5180b`. Its learned parameters and confidence thresholds remain unchanged. Improvements concern evidence and the surrounding decision policy.
+- The pinned Laya model is `convaiinnovations/laya` at revision `e333cb7c823cd1787276228260f56d02fbf5180b`. Its learned parameters and screening thresholds remain unchanged. Improvements concern evidence and the surrounding decision policy.
 
 ## Last recorded validation
 
-The prior development run reported **76 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 26 December 2026 run reported **99 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |
