@@ -4,8 +4,8 @@ import json
 import time
 from uuid import uuid4
 
-from laya_decisions import SCREENING_POLICY, incoming_burst, screening_context
-from payments import (ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
+from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
+from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
                       PaymentError, Store, safety_reasons, validate_signals)
 
 
@@ -99,7 +99,8 @@ class AutonomousStore(Store):
             if db.execute("SELECT available FROM accounts WHERE id = ?", (PAYER,)).fetchone()[0] < amount:
                 raise PaymentError("Insufficient available demo balance.", 409)
 
-            retry_id = self.queue_transfer(db, payee, amount, uuid4().hex, now, retry=True)
+            retry_id = self.queue_transfer(db, payee, amount, uuid4().hex, now, retry=True,
+                                           scenario=json.loads(original["evidence"]).get("scenario", "usual"))
             db.execute("INSERT INTO transfer_retries(original_id, retry_id, confirmed_by) VALUES (?, ?, ?)",
                        (original_id, retry_id, actor))
             return retry_id, True
@@ -143,16 +144,18 @@ class AutonomousStore(Store):
         ends = (now - day * 86400 for day in range(1, 8))
         return [db.execute(query, (payee, end - 1800, end)).fetchone()[0] for end in ends]
 
-    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False):
+    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False, scenario="usual"):
         small = amount < self.model_screen_min_paise
         evidence = self.collect_evidence(db, payee, amount, now, legacy_signals=False, safety_signals=safety_signals)
+        evidence.update(scenario=scenario, context=CONTEXT_SCENARIOS[scenario])
+        concerns = context_concerns(evidence)
         reasons = safety_reasons(evidence)
         if small and not reasons:
             self.check_small_payment_budget(db, amount, now)
             # Use the same evidence snapshot as the worker. A flagged small
             # transfer must never fall back to direct credit when the queue fills.
             evidence["hold_reasons"] = screening_context({**evidence, "amount": amount})[2]
-        direct = bool(reasons) or (small and not retry and not evidence.get("hold_reasons"))
+        direct = bool(reasons) or (small and not retry and not evidence.get("hold_reasons") and not concerns)
         if not direct:
             pending = db.execute("SELECT COUNT(*) FROM transfers WHERE status = 'held'").fetchone()[0]
             if pending >= self.max_pending:
@@ -263,7 +266,9 @@ class AutonomousStore(Store):
                 if "risk" in turn.get("assessment", {}):
                     evidence["risk"] = turn["assessment"]["risk"]
                 evidence["reasons"] = [turn["summary"]] if decision == "hold" else []
-                evidence["hold_reasons"] = turn.get("assessment", {}).get("risk_reasons", []) if decision == "hold" else []
+                assessment = turn.get("assessment", {})
+                evidence["hold_reasons"] = (assessment.get("risk_reasons", []) + assessment.get("context_concerns", [])
+                                            if decision == "hold" else [])
                 db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
                 if decision == "hold":
                     db.execute(

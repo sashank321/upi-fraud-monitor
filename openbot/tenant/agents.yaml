@@ -7,37 +7,37 @@ agents:
     endpoint: ${UPI_OPENBOT_ENDPOINT}
   - id: coordinator
     name: Investigation Coordinator
-    title: Investigation kickoff
-    role_description: Read the hosted coordinator's recorded assessment and the questions it identifies for the specialists.
+    title: Panel decision
+    role_description: Read the decision and the evidence areas that settled one held payment.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/coordinator
   - id: signal-analyst
-    name: Signal Analyst
-    title: Transaction signals
-    role_description: Compare one simulated payment with recorded sender and recipient behavior.
+    name: Payment Behaviour Analyst
+    title: Amount and pace
+    role_description: Check whether the amount and recent pace fit this sender.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/signal-analyst
   - id: case-brief
-    name: Case Brief Writer
-    title: Case handoff
-    role_description: Turn the recorded status and evidence into a handoff for a bank reviewer.
+    name: Ordinary Case Advocate
+    title: Case for the sender
+    role_description: Read the best ordinary explanation that recorded facts support.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/case-brief
   - id: ledger-reviewer
-    name: Ledger Reviewer
-    title: Settlement audit
-    role_description: Summarize a simulated case's reservations, credits, refunds, and ledger totals.
+    name: Recipient Account Reviewer
+    title: Receiving account
+    role_description: Check the recipient account age, incoming payments and scam reports.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/ledger-reviewer
   - id: verification-coach
-    name: Verification Coach
-    title: Verification procedure
-    role_description: Turn the demo verification procedure into a checklist for one case.
+    name: Device Security Reviewer
+    title: Device and takeover
+    role_description: Check whether the real account holder is likely to be paying.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/verification-coach
   - id: policy-explainer
-    name: Policy Explainer
-    title: Fraud policy
-    role_description: Challenge earlier conclusions and identify uncertainty before Laya makes the final decision.
+    name: Fraud Case Advocate
+    title: Case against release
+    role_description: Read the strongest fraud explanation that recorded facts support.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/policy-explainer

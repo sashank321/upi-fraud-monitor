@@ -18,6 +18,17 @@ POLICY_VERSION = "rules-v1"
 HOLD_SECONDS = 300
 LEASE_SECONDS = 90
 ORCHESTRATION_POLICY = "llm-orchestration-v1"
+# Invented context for the simulator. A real deployment would need a bank or device-intelligence provider.
+CONTEXT_SCENARIOS = {
+    "usual": {"device": {"recognised": True, "first_seen_days_ago": 400},
+              "recipient_account": {"age_days": 900, "scam_reports_90d": 0}},
+    "new_device": {"device": {"recognised": False, "first_seen_days_ago": 0},
+                   "recipient_account": {"age_days": 900, "scam_reports_90d": 0}},
+    "new_account": {"device": {"recognised": True, "first_seen_days_ago": 400},
+                    "recipient_account": {"age_days": 6, "scam_reports_90d": 0}},
+    "reported_account": {"device": {"recognised": True, "first_seen_days_ago": 400},
+                         "recipient_account": {"age_days": 21, "scam_reports_90d": 3}},
+}
 SENDER_RETRY_POLICY = "sender-confirmed-retry-v1"
 SAFETY_SIGNALS = {
     "pay_to_receive": "Someone asked me to pay or approve a debit to receive money, a refund, or a reward.",
@@ -440,7 +451,9 @@ class Store:
         if recipient_daily is not None and to_recipient + amount > recipient_daily:
             raise PaymentError("This payment would exceed your daily limit for this recipient.", 409)
 
-    def transfer(self, payee, amount, request_key, *, safety_signals=None):
+    def transfer(self, payee, amount, request_key, *, safety_signals=None, scenario="usual"):
+        if not isinstance(scenario, str) or scenario not in CONTEXT_SCENARIOS:
+            raise PaymentError("Choose a listed simulated situation.")
         if not isinstance(payee, str) or payee == PAYER:
             raise PaymentError("Choose a valid recipient.")
         if type(amount) is not int or not 1 <= amount <= MAX_PAYMENT_PAISE:
@@ -453,7 +466,8 @@ class Store:
                                (PAYER, request_key)).fetchone()
             if prior:
                 prior_signals = json.loads(prior["evidence"]).get("safety_signals", [])
-                if (prior["payee"], prior["amount"], prior_signals) != (payee, amount, safety_signals):
+                prior_scenario = json.loads(prior["evidence"]).get("scenario", "usual")
+                if (prior["payee"], prior["amount"], prior_signals, prior_scenario) != (payee, amount, safety_signals, scenario):
                     raise PaymentError("This request key already belongs to a different payment.", 409)
                 return prior["id"], False
             if not db.execute("SELECT 1 FROM accounts WHERE id = ?", (payee,)).fetchone():
@@ -463,7 +477,8 @@ class Store:
             now = time.time()
             self.check_debit_controls(db, payee, amount, now)
             if getattr(self, "autonomous", False):
-                return self.queue_transfer(db, payee, amount, request_key, now, safety_signals=safety_signals), True
+                return self.queue_transfer(db, payee, amount, request_key, now, safety_signals=safety_signals,
+                                           scenario=scenario), True
             if safety_signals or self.has_recent_safety_report(db, payee, now):
                 raise PaymentError("Stop and verify this payment request with the organisation independently.", 409)
             evidence = self.collect_evidence(db, payee, amount, now)
@@ -570,7 +585,7 @@ class Store:
                 return None
             case = self.serialize(row)
             evidence = json.loads(row["evidence"])
-            for name in ("sender_history", "recipient_activity", "verification_reasons"):
+            for name in ("sender_history", "recipient_activity", "verification_reasons", "context"):
                 case[name] = evidence.get(name)
             if include_journal:
                 case["journal"] = [dict(posting) for posting in db.execute(

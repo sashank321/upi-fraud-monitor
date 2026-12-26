@@ -461,11 +461,19 @@ function SafetyReport({ initialPayee, data, onClose, onReported }) {
   </dialog>;
 }
 
+const situations = {
+  usual: "Usual phone, established account",
+  new_device: "Phone never used before",
+  new_account: "Recipient account opened 6 days ago",
+  reported_account: "Recipient reported by 3 people",
+};
+
 function Sender() {
   const { data, error } = useFeed("/api/sender", 900);
   const [pending, setPending] = useState(recoverTransfer);
   const [payee, setPayee] = useState(pending?.payee || "");
   const [amount, setAmount] = useState(pending?.amount || "");
+  const [scenario, setScenario] = useState("usual");
   const [errorText, setError] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
   const [reportResult, setReportResult] = useState(null);
@@ -496,7 +504,7 @@ function Sender() {
     if (!paise) return setError("Enter a positive amount with up to two decimal places.");
     if (paise > data.account.available) return setError("This amount exceeds your available balance.");
     setError("");
-    setReview({ payee, amount, safetySignals: [] });
+    setReview({ payee, amount, scenario, safetySignals: [] });
   }
   async function authorizePayment() {
     if (inFlight.current || (!pending && (!review || controls?.paused || !confirmTo || stops[review.payee]))) return;
@@ -509,11 +517,13 @@ function Sender() {
     try {
       const { id } = await api("/api/transfers", {
         payee: draft.payee, amount: amountInPaise(draft.amount), safety_signals: draft.safetySignals,
+        scenario: draft.scenario || "usual",
       },
         { headers: { "Idempotency-Key": draft.key } });
       updatePending(null);
       setReview(null);
       setAmount("");
+      setScenario("usual");
       setSubmitted({ id, amount: amountInPaise(draft.amount), recipient: confirmTo?.name || draft.payee });
       setReceipt(id);
     } catch (error) {
@@ -565,6 +575,11 @@ function Sender() {
           <input id="amount" value={amount} inputMode="decimal" maxLength={13} placeholder="0.00" aria-describedby="amount-currency" required
             onChange={(event) => setAmount(event.target.value)} /></div>
         <span id="amount-currency" className="visually-hidden">Amount in Indian rupees</span>
+        {data?.scenarios?.length > 1 && <details className="demo-situation"><summary>Simulated situation · {situations[scenario]}</summary>
+          <label htmlFor="scenario">Evidence the bank will see</label>
+          <select id="scenario" value={scenario} onChange={(event) => setScenario(event.target.value)}>
+            {data.scenarios.map((name) => <option key={name} value={name}>{situations[name] || name}</option>)}</select>
+          <small>For demonstrations only. A real bank would get this from its own systems.</small></details>}
         {duplicatePending && <Notice error>A payment for this amount and recipient is still pending. Check Outgoing payments before sending again.</Notice>}
         {data?.can_cancel && <button type="button" className="quiet payment-safety" onClick={() => setReportTarget(payee)}>
           Worried this might be a scam? Report without paying
@@ -746,7 +761,7 @@ function AgentFlow({ payment, turns = [], agents = [], onReview, showStages = tr
     {[
       [skipped ? "Admission checks" : screening && isPreviousDecision(screening) ? "Hosted agent screens" : "Laya screens",
         skipped ? "No model call" : "Sender and recipient history", payment?.status === "screening" ? "active" : screening ? "done" : ""],
-      ["Agent review", !live && !reviews.size ? "Skipped" : reviewers.length ? `${reviews.size} of ${reviewers.length} assessments` : "Coordinator + five specialists",
+      ["Agent review", !live && !reviews.size ? "Skipped" : reviewers.length ? `${reviews.size} of ${reviewers.length} assessments` : "Three specialists, two advocates, one coordinator",
         !live && !reviews.size ? "skipped" : panelComplete || final ? "done" : payment?.status === "held" && !waitingForDecision ? "active" : ""],
       [payment?.cancelled_by ? "Sender cancelled" : "Final decision", payment?.cancelled_by ? "Sender stopped the payment" :
         returned ? "Policy returned the funds" : cleared ? "Payment cleared" : final && isPreviousDecision(final) ? "Hosted agent weighs the evidence" : "Laya weighs the panel evidence",
@@ -824,6 +839,16 @@ function ScreeningRisk({ risk }) {
   </section>;
 }
 
+function ContextEvidence({ context }) {
+  if (!context) return null;
+  const { device, recipient_account: account } = context;
+  const reports = account.scam_reports_90d;
+  return <div className="decision-summary context-evidence"><strong>Device and recipient account</strong>
+    <p>{device.recognised ? `Sender's device recognised for ${device.first_seen_days_ago} days.` : "The sender has not used this device before."}</p>
+    <p>Recipient account opened {account.age_days} days ago. {reports ? `${reports} scam ${reports === 1 ? "report" : "reports"}` : "No scam reports"} in 90 days.</p>
+    <small>Simulated evidence. No bank or device service was contacted.</small></div>;
+}
+
 function CaseEvidence({ detail }) {
   if (!detail) return null;
   const screen = detail.turns.find((turn) => turn.stage === "screen");
@@ -832,9 +857,10 @@ function CaseEvidence({ detail }) {
   const last = detail.turns.findLast((turn) => turn.stage === "final");
   const traffic = detail.recipient_activity;
   const priorWindows = traffic?.same_half_hour_previous_7_days;
-  const reasons = screen?.assessment?.risk_reasons || [];
+  const reasons = [...(screen?.assessment?.risk_reasons || []), ...(screen?.assessment?.context_concerns || [])];
   return <div className="case-evidence">
     <ScreeningRisk risk={screen?.assessment?.risk} />
+    <ContextEvidence context={detail.context} />
     {priorWindows && <div className="decision-summary">
       <strong>Recipient traffic at the same time of day</strong>
       <p>{traffic.distinct_senders_30m} distinct senders in the last 30 minutes, out of {traffic.distinct_senders} in 24 hours.</p>
@@ -846,7 +872,7 @@ function CaseEvidence({ detail }) {
     {(screen || last) && <div className="decision-summary">
       <strong>{last ? "Recorded decision" : "Screening result"}</strong>
       <p>{(last || screen).summary}</p>
-      {reviewTurns.length > 0 && <small>{agree} of {reviewTurns.length} recorded votes support release. Release requires six valid assessments, four approvals and no recorded warnings. Laya’s final choice is advisory.</small>}
+      {reviewTurns.length > 0 && <small>{agree} of {reviewTurns.length} recorded assessments support release. Release requires all six assessments, the coordinator’s support and fewer than two specialist objections. The panel may clear a rule warning up to ₹20,000. Laya’s final choice is advisory.</small>}
     </div>}
     <ShadowCase screen={screen} awaiting={isPendingPayment(detail) && !screen} />
     {detail.journal?.length > 0 && <details className="posting-details"><summary>Ledger postings · {detail.journal.length}</summary>
@@ -1151,7 +1177,7 @@ const walkthroughs = [{
   steps: [
     ["The amount is reserved", "The sender confirms ₹45,000 to the canteen. The sender’s available balance falls while the bank checks the payment."],
     ["Laya flags the outlier", "A payment of ₹45,000 is far above the ₹485 usual amount in this example. The bank records the mismatch and starts a review."],
-    ["Six reviewers examine the hold", "The coordinator and five specialists share findings about the amount, ledger and verification evidence. Release needs six valid assessments, four approvals and no recorded warnings. Laya adds an advisory choice."],
+    ["Six reviewers examine the hold", "Three specialists separately check behaviour, the recipient account and the device. Two advocates argue the ordinary and fraud cases, then the coordinator decides. The panel can clear a rule warning up to ₹20,000, but a sender’s scam report always returns the payment."],
     ["The reservation goes back to the sender", "The anomaly stays unexplained in this example. The sender gets the reservation back and the canteen has no credit."],
   ],
 }, {
@@ -1299,7 +1325,7 @@ function Guide() {
     Follow a simulated UPI payment from confirmation to credit or reversal.</Intro><Notice error>{error}</Notice>
     <GuideWalkthrough />
     <section className="guide-section" aria-labelledby="guide-agents"><div className="guide-section-heading">
-      <h2 id="guide-agents">Who makes each decision?</h2><p>After safety and spending checks, Laya screens payments of ₹250 or more, confirmed retries and smaller payments with unusual activity. Releasing a hold requires six valid reviews, at least four approvals and Laya’s approval. If those conditions become impossible, the ledger returns the funds early.</p></div>
+      <h2 id="guide-agents">Who makes each decision?</h2><p>After safety and spending checks, Laya screens payments of ₹250 or more, confirmed retries and smaller payments with unusual activity. An unfamiliar device, a new recipient account or a scam report also sends a payment to review. Releasing a hold requires all six assessments, the coordinator’s support and fewer than two specialist objections. The panel may clear a rule warning up to ₹20,000. If those conditions become impossible, the ledger returns the funds early.</p></div>
       <div className="guide-agents">{data?.agents.map((agent) => <Card key={agent.id} className="guide-agent">
         <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Screening and final advice" : "Advises on held payments"}</small></span>
           <span className="guide-expand" aria-hidden="true">+</span></summary>

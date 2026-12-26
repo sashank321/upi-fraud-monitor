@@ -18,7 +18,7 @@ from laya_decisions import LayaDecisionEngine, SHADOW_POLICY
 from openbot_bridge import CASE_ID, OpenBotHandler
 from operations import ledger_status
 from orchestration import PaymentOrchestrator
-from payments import ORCHESTRATION_POLICY, POLICY_VERSION, SAFETY_SIGNALS, PaymentError
+from payments import CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, POLICY_VERSION, SAFETY_SIGNALS, PaymentError
 from specialists import SPECIALIST_SETTINGS, SpecialistTeam
 
 
@@ -166,6 +166,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/sender":
                 self.identity("sender")
                 self.send_json(200, {**self.store.view("sender"), "retries_enabled": not self.pilot,
+                                     "scenarios": [] if self.pilot else list(CONTEXT_SCENARIOS),
                                      "safety_options": SAFETY_SIGNALS, "controls": self.store.controls(),
                                      "can_cancel": getattr(self.store, "autonomous", False)})
             elif url.path.startswith("/api/receiver/receipt/"):
@@ -288,9 +289,11 @@ class Handler(BaseHTTPRequestHandler):
                 keys = self.headers.get_all("Idempotency-Key", [])
                 if len(keys) != 1:
                     raise PaymentError("Send exactly one Idempotency-Key for the payment.")
+                if self.pilot and data.get("scenario", "usual") != "usual":
+                    raise PaymentError("Simulated situations are disabled in pilot mode.", 403)
                 transfer_id, created = self.store.transfer(
                     data.get("payee"), data.get("amount"), keys[0],
-                    safety_signals=data.get("safety_signals"),
+                    safety_signals=data.get("safety_signals"), scenario=data.get("scenario", "usual"),
                 )
                 self.send_json(201 if created else 200, {"id": transfer_id})
             elif self.path.startswith("/api/transfers/") and self.path.endswith("/cancel"):

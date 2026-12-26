@@ -261,7 +261,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse(self.request(route, {"expected_available": 10000000}, bank)[1]["changed"])
         self.assertEqual(self.request("/api/bank", cookie=bank)[1]["sender_balance_reset"]["last"], last)
 
-    def test_ledger_specialist_reads_only_its_case_and_keeps_payment_held(self):
+    def test_recipient_specialist_reads_only_its_case_and_keeps_payment_held(self):
         sender, bank = self.login("sender"), self.login("bank")
         _, payment, _ = self.request("/api/transfers", {"payee": "canteen", "amount": 4500000}, sender,
                                      {"Idempotency-Key": uuid4().hex})
@@ -270,19 +270,17 @@ class WorkspaceTest(unittest.TestCase):
         route = "/ag-ui/ledger-reviewer"
         self.assertEqual(self.request(route, agent_input, server=self.bridge)[0], 401)
         headers = {"Authorization": "Bearer test-bridge-credential"}
-        expected_reply = {"choices": [{"message": {"content": "The funds are reserved."}}]}
+        expected_reply = {"choices": [{"message": {"content": "The account is established."}}]}
         with patch.object(HostedModel, "complete", autospec=True, return_value=expected_reply) as complete:
             code, stream, _ = self.request(route, agent_input, headers=headers, server=self.bridge)
             model, payload = complete.call_args.args
         self.assertEqual(code, 200)
-        self.assertIn("Ledger Reviewer", stream)
+        self.assertIn("Recipient Account Reviewer", stream)
         self.assertIn(f"{self.origin}/bank?case={payment['id']}", stream)
         self.assertEqual(model.model, SPECIALISTS["ledger-reviewer"].model)
         self.assertEqual(model.api_key, "test-ledger-key")
         facts = json.loads(payload["messages"][-1]["content"])
-        self.assertEqual(set(facts), {"amount_paise", "status", "journal", "net_postings_paise"})
-        self.assertEqual(facts["net_postings_paise"], 0)
-        self.assertEqual({entry["operation"] for entry in facts["journal"]}, {"reserve"})
+        self.assertEqual(set(facts), {"amount_paise", "status", "recipient_activity", "context"})
         state = self.request("/api/bank", cookie=bank)[1]
         self.assertEqual(state["transfers"][0]["status"], "held")
 

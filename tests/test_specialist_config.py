@@ -3,7 +3,9 @@ import json
 import unittest
 from unittest.mock import patch
 
-from specialists import PROVIDER_URLS, SPECIALISTS, SpecialistTeam, key_setting
+from hosted_agent import HostedModel
+from orchestration import COORDINATOR, PaymentOrchestrator
+from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS, SpecialistTeam, key_setting
 
 
 class SpecialistConfigTest(unittest.TestCase):
@@ -20,6 +22,15 @@ class SpecialistConfigTest(unittest.TestCase):
         with patch.dict(os.environ, keys, clear=True):
             team = SpecialistTeam()
         self.assertEqual({model.model for model in team.models.values()}, {"example/model"})
+
+    def test_coordinator_model_can_change_but_keeps_a_working_backup(self):
+        assignment = {"UPI_REVIEW_MODELS": json.dumps({"coordinator": {"provider": "nvidia", "model": "example/strong"}})}
+        with patch.dict(os.environ, assignment, clear=True):
+            worker = PaymentOrchestrator(None, HostedModel(PROVIDER_URLS["nvidia"], LIGHTNING, "main-key"), SpecialistTeam())
+        self.assertEqual([p.model for _, p in worker.pool.attempts(COORDINATOR)], ["example/strong", LIGHTNING])
+        with patch.dict(os.environ, {**assignment, "UPI_LLM_BASE_URL": "https://example.test/v1"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "coordinator"):
+                SpecialistTeam()
 
     def test_provider_assignment_uses_its_own_key(self):
         settings = {key_setting("verification-coach"): "gemini-test-key",

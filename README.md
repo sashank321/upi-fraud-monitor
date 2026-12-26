@@ -27,6 +27,8 @@ To retry a reversed payment, open **Sender → Outgoing payments → Retry payme
 
 To replenish the demo sender, sign in as Bank, select **Reset sender balance**, and confirm the reset to ₹100,000. The Bank page records the reset and keeps all payment history and receiver balances. Wait for any reserved funds to settle or reverse first.
 
+To demonstrate the added evidence, open **Simulated situation** on the Sender form and choose a phone never used before, a new recipient account or a reported account. Bank operations shows the evidence. It is invented for the simulator, and the HTTPS pilot disables it.
+
 ## Sender payment controls
 
 Transfers below ₹250 can post during admission when the [activity checks](docs/DECISION-POLICY.md) find no warning. A flagged small payment enters the same screening queue as a ₹250 payment. Sender limits, Stop Switch, balances, idempotency and the rolling aggregate limit for small payments still apply. A sender-reported safety concern, including a recent report for the same recipient, returns the reservation without calling a model.
@@ -41,7 +43,7 @@ Model screening uses the sender’s history with that recipient and recent activ
 
 On Sender, choose **Report without paying** or **Report a scam concern** on a pending payment. Select the recipient and concern. A report stops this sender's pending payments to that recipient and pauses further payments to them for ten minutes. It needs no amount, balance, or available model worker. Completed credits stay posted. Reports remain in the simulator. On Receiver, use **Verify a payment** with the reference from Sender’s outgoing history to confirm a ledger credit. See the [UPI fraud research notes](docs/UPI-FRAUD-RESEARCH.md).
 
-On a hold, the Investigation Coordinator and five specialists provide advisory assessments. The three parallel specialists see the facts independently. The worker stops after a batch if a required review is unavailable or four approvals have become impossible. Release still requires six valid assessments, four approvals and no recorded screening warnings. Laya’s final choice is advisory, but funds are returned if it cannot answer. The ledger checks for safety reports just before credit. Expiry or an unavailable decision engine returns the reservation. The model probabilities and screening cutoffs still need validation on independently labelled UPI data. [Earlier backend audit](docs/BACKEND-AUDIT.md)
+On a hold, three specialists each check one area without seeing the others: payment behaviour, the recipient account, and the device. Two advocates then argue the ordinary and fraud cases, and the Investigation Coordinator decides from their findings. The review stops early if an assessment is unavailable or two specialists object. Release requires all six assessments, the coordinator’s support, fewer than two specialist objections and no sender report. Laya’s final choice is advisory, but funds are returned if it cannot answer. The ledger checks for safety reports just before credit. Expiry or an unavailable decision engine returns the reservation. The model probabilities and screening cutoffs still need validation on independently labelled UPI data. [Earlier backend audit](docs/BACKEND-AUDIT.md)
 
 ## Private configuration
 

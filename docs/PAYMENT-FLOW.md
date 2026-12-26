@@ -18,7 +18,7 @@ The first question for a sender is whether the receiver has already been credite
 1. **API and admission.** The sender session owns both payment and reporting requests. Payment keys and report keys have separate scopes. Replaying an identical report returns its original count and expiry. Reusing that key for a different report fails.
 2. **Safety reports.** The new `POST /api/sender/safety-reports` endpoint takes a payee, a list of safety signals and an `Idempotency-Key`. It writes no new transfer. Older clients can still attach signals to a transfer. Such admitted transfers return the reservation immediately. Receiver views omit report details.
 3. **Queue.** SQLite stores jobs and lease tokens. Workers take the next available job immediately after completing one, then wait when idle. A report closes matching jobs and invalidates their leases. Responses already in flight may still incur provider cost, but a late response cannot change a closed payment.
-4. **Review.** One coordinator, three independent peers, a case brief and a policy reviewer work in four batches. After each batch, and when reclaiming an interrupted job, the orchestrator checks whether all required assessments are available and four approvals remain possible. A failed check can only return funds. Release still needs six valid assessments, at least four approvals, no recorded screening warnings and no sender report. Laya’s final choice is recorded as advice. If Laya cannot answer, the reservation is returned.
+4. **Review.** Three specialists work in parallel, each with only its own evidence. An ordinary case advocate and a fraud case advocate then see all facts and those findings. The coordinator goes last and sees only the findings. The orchestrator returns the payment early if an assessment is unavailable or two specialists object. Release needs all six assessments, the coordinator’s support, fewer than two specialist objections and no sender report. Laya’s final choice is recorded as advice. If Laya cannot answer, the reservation is returned.
 5. **Credit.** A SQLite write transaction orders cancellation, reports and posting. Whichever commits first determines whether a reservation can still be stopped. Receiver verification checks paired journal entries. Customer polling skips the bank journal and investigation steps.
 
 ## Local before and after replay
@@ -30,9 +30,9 @@ Run `python tests/replay_payments.py` from the project root. Each scenario uses 
 | ₹40 tea | 0 + 0 | 0 + 0 | Credited |
 | ₹450 lunch, clear decision | 1 + 0 | 1 + 0 | Credited |
 | ₹450 refund request, embedded report | 2 + 6 | 0 + 0 | Returned |
-| ₹45,000, reviewers oppose release | 2 + 6 | 1 + 4 | Returned |
-| ₹450, coordinator times out | 2 + 6 | 1 + 1 | Returned |
-| ₹45,000 reversal followed by a confirmed retry | 2 + 6 | 2 + 8 | Both attempts returned. Previously the second credited immediately. |
+| ₹45,000, reviewers oppose release | 2 + 6 | 1 + 3 | Returned |
+| ₹450, every reviewer times out | 2 + 6 | 1 + 4 | Returned |
+| ₹45,000 reversal followed by a confirmed retry | 2 + 6 | 2 + 6 | Both attempts returned. Previously the second credited immediately. |
 
 With Playwright available to Node and Chrome installed, run `npm run build` and `node tests/browser_smoke.cjs`. Set `PYTHON` to your Python executable if needed. The browser test uses a temporary database and a loopback server. It leaves screening jobs pending to exercise reporting before credit. It checks phone and desktop layouts, reload persistence, receipt text, a ₹40 payment, a pending retry, balances and reconciliation.
 

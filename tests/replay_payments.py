@@ -21,7 +21,8 @@ def replay(name, amount, screen="clear", vote="settle", report=False, retry=Fals
         if vote == "offline":
             def outage(_):
                 raise TimeoutError()
-            agents[COORDINATOR].reply = outage
+            for agent in agents.values():
+                agent.reply = outage
         worker = PaymentOrchestrator(store, agents[COORDINATOR], SimpleNamespace(models=agents),
                                      LayaDecisionEngine())
         reference, _ = store.transfer("canteen", amount, "first",

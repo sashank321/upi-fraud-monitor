@@ -35,13 +35,13 @@ These scenarios informed policy development. Their labels are synthetic and sepa
 
 ## Releasing a held payment
 
-A held payment is released only when all six assessments are valid, at least four reviewers support release, screening recorded no warning and the sender made no safety report. The sender then has the usual cancellation window. Any payment with a recorded warning is therefore returned, even if every reviewer supports it.
+A held payment is released only with all six assessments, the coordinator’s support, fewer than two specialist objections and no sender report. The sender then has the usual cancellation window. A recorded warning sends a payment to review. The panel may clear it up to ₹20,000, the largest amount it was tested on. Above that, a warned payment is returned. In a check without this limit, the panel released ₹90,000 to a new recipient despite three warnings, because the device and account looked clean. A person tricked into paying from their own phone produces the same evidence.
+
+A device the sender has not used, a scam report on the recipient account, or a first payment to an account under 30 days old also sends a payment to review, including small ones. These concerns do not decide the outcome by themselves.
 
 Laya still gives a final choice, which is stored and shown as advice. It previously needed 70% confidence to release. In a check on 23 December 2026 with 36 held synthetic payments, that confidence barely responded to the reviewers and did not separate ordinary from risky payments. With six simulated approvals the median settle probability was 0.68 for ordinary payments and 0.69 for risky ones, and the old rule would have released 6 of 18 ordinary and 9 of 18 risky payments. If Laya cannot answer, the reservation is still returned.
 
-The reviewer prompt now explains that an empty warning list means no rule was triggered, and that a first payment is not a warning by itself. Reviewers had been rejecting payments within a few percent of the usual amount.
-
-In the archived synthetic cases, all 176 risky holds had a recorded warning and none of the 18 ordinary holds did. Real fraud will not separate this cleanly. A risky payment that triggers no warning now depends on the reviewers alone.
+In the archived synthetic cases, all 176 risky holds had a recorded warning and none of the 18 ordinary holds did. Real fraud will not separate this cleanly. The outcome of a held payment now depends on the reviewers.
 
 ## Reproduction
 

@@ -20,6 +20,7 @@ SHADOW_CLEAR_MIN = .70
 LOW_EXPOSURE_PAISE = 250000
 SMALL_FIRST_PAYMENT_PAISE = 30000
 SCREENING_POLICY = "activity-v2"
+NEW_ACCOUNT_DAYS = 30
 
 
 def incoming_burst(case):
@@ -90,6 +91,20 @@ def screening_context(case):
                    and amount <= SMALL_FIRST_PAYMENT_PAISE and amount < sender_median
                    and recent_payments == 0 and (recent_senders <= 1 or steady_incoming))
     return routine, quiet_first, reasons
+
+
+def context_concerns(case):
+    """Facts that need a reviewer. Unlike a warning, they do not decide the outcome by themselves."""
+    context = case.get("context") or {}
+    device, account = context.get("device", {}), context.get("recipient_account", {})
+    concerns = []
+    if device.get("recognised") is False:
+        concerns.append("The payment came from a device this sender has not used before")
+    if account.get("scam_reports_90d", 0):
+        concerns.append("Other people recently reported this recipient account")
+    if account.get("age_days", NEW_ACCOUNT_DAYS) < NEW_ACCOUNT_DAYS and case["sender_history"]["first_payment_to_recipient"]:
+        concerns.append("First payment to a recipient account opened within the last 30 days")
+    return concerns
 
 
 def recorded_warnings(case, turns):
@@ -262,6 +277,7 @@ class LayaDecisionEngine:
         # The final choice is advisory. PaymentOrchestrator applies the release rule.
         if stage == "screen" and (abstained or confidence < minimum):
             decision = "hold"
+        concerns = context_concerns(case) if stage == "screen" and case else []
         summary = f"Laya selected {choice} ({confidence:.1%} confidence in that choice)."
         if decision != choice:
             summary += f" Confidence safeguard applied: {decision}."
@@ -271,7 +287,10 @@ class LayaDecisionEngine:
             summary += " Payment safety policy returned the reservation: " + " ".join(reasons)
         elif reasons:
             decision = "hold"
-            summary += " Held for review: " + "; ".join(reasons) + "."
+            summary += " Held for review: " + "; ".join(reasons + concerns) + "."
+        elif concerns:
+            decision = "hold"
+            summary += " Held for review: " + "; ".join(concerns) + "."
         elif routine and decision == "clear":
             summary += " The amount fits this recipient’s established payment range and recent activity is ordinary."
         elif quiet_first and decision == "clear":
@@ -281,6 +300,7 @@ class LayaDecisionEngine:
                       "risk_reasons": reasons, "usage": result.get("usage", {})}
         if stage == "screen" and case:
             assessment["screening_policy"] = SCREENING_POLICY
+            assessment["context_concerns"] = concerns
             assessment["risk"] = ({"unavailable": "abstained"} if abstained else
                                   estimate(case, REVISION, SCREENING_POLICY))
             # This is observational metadata. The ledger receives the original decision above.

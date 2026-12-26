@@ -29,31 +29,29 @@ PROVIDER_URLS = {
 }
 SPECIALISTS = {
     "signal-analyst": Specialist(
-        "Signal Analyst", "nvidia/nemotron-3.5-super-vl-120b-a12b",
-        "Compare the payment with sender and recipient history. Explain the strongest signal and its limits.",
-        ("reasons", "risk", "sender_history", "recipient_activity"),
-    ),
-    "case-brief": Specialist(
-        "Case Brief Writer", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-        "Write a concise handoff for the next reviewer with the status, documented flags, and evidence still needed.",
-        ("reasons", "investigation_status", "investigation_tools"),
+        "Payment Behaviour Analyst", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "Explain how the amount and recent pace compare with this sender's history, and the limits of that comparison.",
+        ("reasons", "risk", "sender_history"),
     ),
     "ledger-reviewer": Specialist(
-        "Ledger Reviewer", LIGHTNING,
-        "Explain the entries in order, including the effect on reserved funds and whether a receiver credit posted. "
-        "Use the provided net total. Report any discrepancy without suggesting a ledger edit.",
-        ("journal", "net_postings_paise"),
+        "Recipient Account Reviewer", LIGHTNING,
+        "Explain what the recipient's incoming payments, account age and scam reports show, and what they cannot show.",
+        ("recipient_activity", "context"),
     ),
     "verification-coach": Specialist(
-        "Verification Coach", "nvidia/nemotron-3.5-super-vl-120b-a12b",
-        "Create a short reviewer checklist using the supplied demo procedure. Mark which checks still need human confirmation.",
-        ("reasons", "verification_procedure"),
+        "Device Security Reviewer", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "Explain whether the device evidence fits the usual account holder. List checks that still need a person.",
+        ("context", "verification_procedure"),
+    ),
+    "case-brief": Specialist(
+        "Ordinary Case Advocate", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "Give the best ordinary explanation that recorded facts support, and the evidence still needed to confirm it.",
+        ("reasons", "sender_history", "recipient_activity", "context"),
     ),
     "policy-explainer": Specialist(
-        "Policy Explainer", LIGHTNING,
-        "Explain the recorded policy version, why this payment was flagged when applicable, and how its score relates "
-        "to the review threshold. Distinguish the score from independent policy flags.",
-        ("reasons", "verification_reasons", "risk", "policy_version"),
+        "Fraud Case Advocate", LIGHTNING,
+        "Give the strongest fraud explanation that recorded facts support, and name the facts that do not fit it.",
+        ("reasons", "verification_reasons", "sender_history", "recipient_activity", "context"),
     ),
 }
 
@@ -72,7 +70,7 @@ class SpecialistTeam:
         self.pool = None
         model_override = os.getenv("UPI_SPECIALIST_MODEL", "").strip()
         assignments = json.loads(os.getenv("UPI_REVIEW_MODELS", "{}") or "{}")
-        if not isinstance(assignments, dict) or not set(assignments).issubset(SPECIALISTS):
+        if not isinstance(assignments, dict) or not set(assignments).issubset({*SPECIALISTS, "coordinator"}):
             raise ValueError("Invalid UPI_REVIEW_MODELS assignments.")
         for assignment in assignments.values():
             if (not isinstance(assignment, dict) or set(assignment) != {"provider", "model"}
@@ -80,6 +78,11 @@ class SpecialistTeam:
                     or assignment["provider"] not in PROVIDER_URLS
                     or not isinstance(assignment["model"], str) or not assignment["model"].strip()):
                 raise ValueError("Invalid UPI_REVIEW_MODELS provider or model.")
+        # The coordinator keeps the main endpoint and key, so only its model can change here.
+        chosen = assignments.get("coordinator")
+        if chosen and PROVIDER_URLS[chosen["provider"]] != os.getenv("UPI_LLM_BASE_URL", PROVIDER_URLS["nvidia"]).strip().rstrip("/"):
+            raise ValueError("The coordinator model must use the provider in UPI_LLM_BASE_URL.")
+        self.coordinator_model = chosen["model"].strip() if chosen else None
         for agent, spec in SPECIALISTS.items():
             key = os.getenv(key_setting(agent), "").strip()
             if key:
