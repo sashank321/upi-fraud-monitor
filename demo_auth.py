@@ -17,6 +17,7 @@ from payments import PAYER, PaymentError
 COOKIE = "upi_demo_session"
 PILOT_COOKIE = "__Host-upi_pilot_session"
 SESSION_SECONDS = 8 * 60 * 60
+SIGN_IN_FAILURES_PER_MINUTE = 10
 REMEMBER_SECONDS = 365 * 24 * 60 * 60
 ACCOUNTS = {
     "sender": ("sender", PAYER, "Demo payer"),
@@ -47,7 +48,7 @@ class DemoAuth:
         self.store = store
         self.pilot = pilot
         self.cookie_name = PILOT_COOKIE if pilot else COOKIE
-        self.failures = deque()
+        self.failures = {}
         self.lock = Lock()
         if pilot and not Path(signins).is_file():
             raise ValueError("Mount a dedicated pilot credentials file.")
@@ -77,13 +78,15 @@ class DemoAuth:
             raise PaymentError("Check your demo username and password.", 401)
         with self.lock:
             now = time.monotonic()
-            while self.failures and self.failures[0] <= now - 60:
-                self.failures.popleft()
-            if len(self.failures) >= 30:
+            # Count per account, so guessing one password cannot lock everyone out. The gateway limits each address.
+            failures = self.failures.setdefault(username if username in ACCOUNTS else None, deque())
+            while failures and failures[0] <= now - 60:
+                failures.popleft()
+            if len(failures) >= SIGN_IN_FAILURES_PER_MINUTE:
                 raise PaymentError("Too many sign-in attempts. Try again in a minute.", 429)
             expected = self.passwords.get(username, self.dummy_hash)
             if not compare_digest(self.hash_password(password), expected) or username not in ACCOUNTS:
-                self.failures.append(now)
+                failures.append(now)
                 raise PaymentError("Check your demo username and password.", 401)
 
     def sign_in(self, username, password, previous_cookie, remember=False):
