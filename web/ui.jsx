@@ -1071,6 +1071,11 @@ function Bank() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [focusedTurn, setFocusedTurn] = useState(null);
+  const providerHealth = data?.provider_health;
+  const providerStatus = Object.fromEntries((providerHealth?.agents || []).map((entry) => [entry.agent, entry]));
+  const switches = providerHealth?.events || [];
+  const latestSwitch = switches[0];
+  const agentLabel = (id) => data?.agents?.find((agent) => agent.id === id)?.name || id;
   const transfers = data?.transfers || [];
   const payment = transfers.find((item) => item.id === selected) || transfers[0];
   const { data: detail, error: detailError } = useFeed(payment ? "/api/bank/case/" + payment.id : null, 750);
@@ -1085,6 +1090,11 @@ function Bank() {
   </div>}>
     Track where funds are, what the bank decided, and why.</Intro>
     <Notice error>{error || detailError}</Notice>
+    {latestSwitch && <div className="provider-notice" role="status">
+      <strong>Provider change · {agentLabel(latestSwitch.agent)}</strong>
+      <span>{latestSwitch.previous ? `${latestSwitch.previous.model} (${latestSwitch.previous.credential})` : "Previous model"} → {latestSwitch.current ? `${latestSwitch.current.model} (${latestSwitch.current.credential})` : "No available credential"}</span>
+      <small>{latestSwitch.reason} · {timestamp(latestSwitch.at)}</small>
+    </div>}
     <dl className="bank-overview" aria-label="Recent payment counts">{[["Screening", "screening"], ["Under review", "held"], ["Credited", "settled"], ["Returned", "cancelled"]]
       .map(([label, value]) => <div key={value}><dt>{label}</dt><dd>{data ? transfers.filter((item) => item.status === value ||
         (value === "cancelled" && item.status === "expired")).length : "—"}</dd></div>)}</dl>
@@ -1105,8 +1115,22 @@ function Bank() {
       <SenderBalance account={data?.accounts.find((account) => account.id === "demo-payer")} reset={data?.sender_balance_reset} /></div>
     {data?.sender_controls?.last_change && <Notice>Sender Stop Switch {data.sender_controls.paused ? "on" : "off"}. Last changed at {timestamp(data.sender_controls.last_change.created_at)}.</Notice>}
     <details className="panel timeline agent-roster"><summary>Agents and models</summary>
-      <ol className="roster">{data?.agents.map((agent) => <li key={agent.id}><strong>{agent.name}</strong>
-        <span>{agent.model || "Awaiting configuration"}</span></li>)}</ol></details></div>;
+      <p className="roster-intro">Model assignments are loaded from the running monitor. Laya makes local decisions. Hosted reviewers provide evidence-based recommendations.</p>
+      <ol className="roster">{data?.agents?.map((agent) => <li key={agent.id}>
+        <div className="roster-heading"><strong>{agent.name}</strong>
+          <span>{agent.id === "laya" ? "Local decision engine" : agent.provider ? `${agent.provider} reviewer` : "Hosted reviewer"}</span></div>
+        <code>{agent.model || "Awaiting configuration"}</code>
+        {providerStatus[agent.id] && <small>Credential · {providerStatus[agent.id].credential} · {providerStatus[agent.id].status}</small>}
+        {agent.role && <p>{agent.role}</p>}
+        {agent.fallback_model && <small>Fallback · {agent.fallback_model}</small>}
+      </li>)}</ol>
+      <h3>Provider switch history</h3>
+      {switches.length ? <ol className="provider-history">{switches.map((event, index) => <li key={`${event.at}-${index}`}>
+        <strong>{agentLabel(event.agent)}</strong> · {event.previous ? `${event.previous.model} (${event.previous.credential})` : "None"} → {event.current?.model || "Unavailable"}
+        <small>{new Date(event.at * 1000).toLocaleString()} · {event.reason}
+          {event.current && ` · ${event.current.credential}`}</small>
+      </li>)}</ol> : <p className="roster-intro">No switches recorded during this monitor session.</p>}
+    </details></div>;
 }
 
 const walkthroughSteps = [

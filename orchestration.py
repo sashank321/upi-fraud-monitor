@@ -1,19 +1,20 @@
 """Local Laya decisions and an evidence-sharing panel for the simulated ledger."""
 
 from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from dataclasses import replace
 from http.client import HTTPException
 import json
 import logging
+import os
 from functools import partial
 import re
 from threading import Lock
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
 
 from hosted_agent import HostedModel, function_tool, unique_object
-from specialists import LIGHTNING, SPECIALISTS
+from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS
 
 
 LAYA = "laya"
@@ -40,10 +41,143 @@ REVIEW_DECISIONS = ("settle", "reverse", "uncertain")
 RELEASE_EVIDENCE = {"payment_history", "sender_activity", "recipient_activity"}
 
 
+def provider_failure(error):
+    return f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+
+
+class ReviewProviderPool:
+    """Track private credentials and expose only model labels and switch events."""
+
+    def __init__(self, providers, standby_keys=(), clock=time.monotonic):
+        self.lock = Lock()
+        self.clock = clock
+        self.health = {}
+        self.events = deque(maxlen=100)
+        self.candidates = {}
+        self.active = {}
+        coordinator = providers.get(COORDINATOR)
+        backup = (coordinator if coordinator and coordinator.model == LIGHTNING
+                  and coordinator.base_url == PROVIDER_URLS["nvidia"] else None)
+        for agent, primary in providers.items():
+            if not primary:
+                continue
+            candidates = [("primary", primary)]
+            if backup:
+                candidates.append(("nvidia-backup", backup))
+                for index, key in enumerate(standby_keys, 1):
+                    candidates.append((f"nvidia-standby-{index}", replace(backup, api_key=key)))
+            unique = []
+            seen = set()
+            for label, candidate in candidates:
+                identity = self.identity(candidate)
+                if identity not in seen:
+                    seen.add(identity)
+                    unique.append((label, candidate))
+            self.candidates[agent] = unique
+            self.active[agent] = 0
+
+    @staticmethod
+    def identity(provider):
+        return (provider.base_url, provider.model, getattr(provider, "api_key", id(provider)))
+
+    def available(self, provider):
+        state = self.health.get(self.identity(provider), {})
+        return state.get("until", 0) <= self.clock()
+
+    def attempts(self, agent):
+        with self.lock:
+            candidates = self.candidates.get(agent, [])
+            current = self.active.get(agent, 0)
+            order = [current] + [i for i in range(len(candidates)) if i != current]
+            return [(i, candidates[i][1]) for i in order if i < len(candidates) and self.available(candidates[i][1])]
+
+    def event(self, agent, previous, current, reason):
+        def describe(index):
+            if index is None:
+                return None
+            label, provider = self.candidates[agent][index]
+            return {"credential": label, "model": provider.model,
+                    "provider": next((n for n, url in PROVIDER_URLS.items() if url == provider.base_url), "unknown")}
+        self.events.appendleft({"at": time.time(), "agent": agent, "previous": describe(previous),
+                                "current": describe(current), "reason": reason})
+
+    def failed(self, agent, index, provider, reason):
+        with self.lock:
+            self.health[self.identity(provider)] = {"until": self.clock() + 60, "reason": reason}
+            if self.active.get(agent) != index:
+                return
+            candidates = self.candidates[agent]
+            next_index = next((i for i, (_, p) in enumerate(candidates) if self.available(p)), None)
+            if next_index is not None and next_index != index:
+                self.active[agent] = next_index
+                self.event(agent, index, next_index, reason)
+            elif next_index is None:
+                self.event(agent, index, None, reason)
+
+    def succeeded(self, agent, index, provider):
+        with self.lock:
+            self.health[self.identity(provider)] = {"until": 0, "reason": None}
+            previous = self.active.get(agent)
+            if previous != index:
+                self.active[agent] = index
+                self.event(agent, previous, index, "Successful review on alternate credential.")
+
+    def snapshot(self):
+        with self.lock:
+            agents = []
+            for agent, candidates in self.candidates.items():
+                index = self.active[agent]
+                label, provider = candidates[index]
+                health = self.health.get(self.identity(provider))
+                status = ("unchecked" if health is None else "ready" if not health["until"] else
+                          "retry due" if self.available(provider) else "cooldown")
+                agents.append({"agent": agent, "credential": label, "model": provider.model, "status": status,
+                               "provider": next((n for n, url in PROVIDER_URLS.items() if url == provider.base_url), "unknown")})
+            return {"agents": agents, "events": list(self.events)}
+
+    def fallback_model(self, agent):
+        with self.lock:
+            candidates = self.candidates.get(agent, [])
+            if not candidates:
+                return None
+            current = candidates[self.active[agent]][1]
+            return next((p.model for _, p in candidates
+                         if (p.model, p.base_url) != (current.model, current.base_url) and self.available(p)), None)
+
+    def probe(self):
+        unique = {}
+        with self.lock:
+            for agent, candidates in self.candidates.items():
+                for index, (_, provider) in enumerate(candidates):
+                    unique.setdefault(self.identity(provider), (provider, []))[1].append((agent, index))
+
+        def check(item):
+            provider, references = item
+            try:
+                result = provider.complete({"model": provider.model, "stream": False, "max_tokens": 64,
+                                           "messages": [{"role": "user", "content": "Reply OK."}]}, 20)
+                if not result.get("choices"):
+                    raise ValueError("Empty provider response")
+                with self.lock:
+                    identity = self.identity(provider)
+                    if identity not in self.health:
+                        self.health[identity] = {"until": 0, "reason": None}
+            except Exception as error:
+                for agent, index in references:
+                    self.failed(agent, index, provider, "Startup check: " + provider_failure(error))
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            list(workers.map(check, unique.values()))
+
+
 class PaymentOrchestrator:
     def __init__(self, store, model, specialists, decision_engine=None):
         self.store = store
         self.providers = {**specialists.models, COORDINATOR: model}
+        standby = json.loads(os.getenv("UPI_NVIDIA_STANDBY_KEYS", "[]") or "[]")
+        if not isinstance(standby, list) or any(not isinstance(key, str) or not key.strip() for key in standby):
+            raise ValueError("Invalid NVIDIA standby key configuration.")
+        self.pool = ReviewProviderPool(self.providers, [key.strip() for key in standby])
         self.decision_engine = decision_engine
         self.final_decision_slot = Lock()
 
@@ -52,12 +186,14 @@ class PaymentOrchestrator:
         return {LAYA: "Laya", COORDINATOR: "Investigation Coordinator"}.get(agent) or SPECIALISTS[agent].name
 
     def agents(self):
+        status = {entry["agent"]: entry for entry in self.pool.snapshot()["agents"]}
         return [{"id": LAYA, "name": "Laya", "model": self.decision_engine.model if self.decision_engine else None,
                  "role": "Local typed decision engine: screening and final settlement or reversal",
                  "source": "https://github.com/NandhaKishorM/laya"}] + [
             {"id": agent, "name": self.agent_name(agent),
-             "model": provider.model if provider else None,
-             "fallback_model": LIGHTNING if provider and provider.model != LIGHTNING else None,
+             "model": status.get(agent, {}).get("model"),
+             "provider": status.get(agent, {}).get("provider"),
+             "fallback_model": self.pool.fallback_model(agent),
              "review_group": REVIEW_GROUP_BY_AGENT[agent],
              "role": REVIEW_ASSIGNMENTS[agent]}
             for agent in REVIEW_ORDER for provider in [self.providers.get(agent)]
@@ -174,21 +310,18 @@ class PaymentOrchestrator:
         if stage != "review":
             return self.system_turn(stage, "reverse", "Laya could not validate a decision. The reservation was returned to the sender.")
         provider = self.providers.get(agent)
-        attempts = [provider] if provider else []
-        if (provider and provider.model != LIGHTNING
-                and urlsplit(provider.base_url).hostname == "integrate.api.nvidia.com"):
-            attempts.append(replace(provider, model=LIGHTNING))
-        for attempt in attempts:
+        for index, attempt in self.pool.attempts(agent) if provider else []:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             try:
-                return self.request_assessment(attempt, agent, case, turns, task, min(remaining, 12))
+                result = self.request_assessment(attempt, agent, case, turns, task, min(remaining, 12))
+                self.pool.succeeded(agent, index, attempt)
+                return result
             except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
                 failure = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
                 logging.warning("Assessment unavailable for %s on %s (%s)", agent, attempt.model, failure)
-                if isinstance(error, HTTPError) and error.code in {401, 403, 429}:
-                    break
+                self.pool.failed(agent, index, attempt, failure)
         return {"agent": agent, "stage": stage, "model": provider.model if provider else None,
                 "audience": "Review panel", "decision": "unavailable", "summary": "A valid assessment was unavailable."}
 
@@ -243,7 +376,7 @@ class PaymentOrchestrator:
             "tool_choice": {"type": "function", "function": {"name": TOOL}},
             "parallel_tool_calls": False,
         }
-        if provider.model.startswith("nvidia/nemotron"):
+        if provider.base_url == PROVIDER_URLS["nvidia"] and provider.model.startswith("nvidia/nemotron"):
             payload["chat_template_kwargs"] = {"enable_thinking": False}
             payload.update(temperature=0.2, top_p=0.95)
         response = provider.complete(payload, timeout)

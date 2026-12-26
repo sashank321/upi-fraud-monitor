@@ -142,6 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                 state["communication"] = self.communication_models()
                 state["specialists"] = state["communication"]["specialists"]
                 state["agents"] = self.orchestrator.agents() if self.orchestrator else []
+                state["provider_health"] = self.orchestrator.pool.snapshot() if self.orchestrator else None
                 state["sender_controls"] = self.store.controls()
                 if self.pilot:
                     state.pop("sender_balance_reset", None)
@@ -373,6 +374,7 @@ def serve(database, port, bind, ag_ui_port, ag_ui_internal, public_url=None, sig
     specialists = SpecialistTeam()
     decision_engine = LayaDecisionEngine.from_environment()
     orchestrator = PaymentOrchestrator(store, model, specialists, decision_engine)
+    specialists.pool = orchestrator.pool
     token_setting = "UPI_OPENBOT_BRIDGE_TOKEN" if ag_ui_internal else "UPI_OPENBOT_TOKEN"
     token = os.getenv(token_setting, "").strip()
     if ag_ui_port is not None and len(token) < 32:
@@ -383,6 +385,7 @@ def serve(database, port, bind, ag_ui_port, ag_ui_internal, public_url=None, sig
                       public_url=public_url, openbot_url=openbot_url, specialists=specialists,
                       orchestrator=orchestrator, decision_engine=decision_engine)
     with ThreadingHTTPServer((bind, port), handler) as server:
+        Thread(target=orchestrator.pool.probe, daemon=True).start()
         bridge = None
         if ag_ui_port is not None:
             agent_handler = partial(OpenBotHandler, store=store, investigator=None,

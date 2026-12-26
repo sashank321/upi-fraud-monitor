@@ -191,3 +191,14 @@ body:has(.sender-workspace, .bank-workspace) { background: #eef2ed; }
   .journey-stages li .journey-icon { grid-row: 1 / span 3; }
   .journey-stages li > :not(.journey-icon) { grid-column: 2; }
 }
+
+.bank-workspace .agent-roster .roster-intro { margin: 14px 0; color: var(--work-muted, #52645c); }
+.bank-workspace .agent-roster .roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; padding: 0; list-style: none; }
+.bank-workspace .agent-roster .roster li { display: grid; align-content: start; gap: 7px; padding: 14px; border: 1px solid var(--work-line); border-radius: 12px; min-width: 0; }
+.bank-workspace .roster-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.bank-workspace .roster-heading span, .bank-workspace .agent-roster small { color: var(--work-muted, #52645c); font-size: .8rem; }
+.bank-workspace .agent-roster code { overflow-wrap: anywhere; font-size: .85rem; }
+.bank-workspace .agent-roster li p { margin: 0; font-size: .9rem; }
+.provider-notice { display: grid; gap: 4px; padding: 13px 16px; margin: 12px 0; border: 1px solid #d4a55c; border-radius: 12px; background: #fff8e8; color: #614414; overflow-wrap: anywhere; }
+.bank-workspace .provider-history { display: grid; gap: 9px; padding-left: 22px; overflow-wrap: anywhere; }
+.bank-workspace .provider-history small { display: block; color: var(--work-muted, #52645c); }
