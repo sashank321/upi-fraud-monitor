@@ -50,15 +50,19 @@ Full numbers and limits are in the [comparison](PIPELINE-COMPARISON.md) and [QR 
 - **The first QR version was described too generously.** Attacking it showed that one person could frame an innocent account, raise false alarms or, as a shop, block other shops' checks. The alert also closed too easily, and most of the shopkeeper screen was in English.
 - **It protected the wrong person first.** Most customers use other UPI apps, so a check inside this app would rarely be seen. The shopkeeper needs protection that works whichever app the customer uses.
 
-## 5. Work in progress
+## 5. The second pass on shop protection
 
-These items are not finished until their tests pass and this section is updated.
+The mistakes above led to this work, finished on 26 December 2026.
 
-1. Close the QR holes. A customer's scan never accuses an account, and two shops must each confirm. Limits apply per person. Closing an alert needs a scan of the counter code and a confirmation.
-2. Warn a shopkeeper when payments go quiet, by comparing recent hours with the same hours on earlier days.
-3. Measure that warning's false alarms and delay on simulated shops.
-4. Translate and speak the whole shopkeeper card in English, Hindi and Telugu.
-5. Repeat the 80-payment reviewer test, because one reviewer's instructions changed after the last run.
+| Item | Result |
+| --- | --- |
+| QR holes | Closed, with tests that attack each one. Customers cannot accuse an account, and two shops must confirm |
+| Payments-stopped warning | On 300 new invented shops, false alarms on fewer than 1% of days. Full swaps were found the same day at shops with 40 or more payments a day |
+| Shop card | Fully shown and spoken in English, Hindi and Telugu |
+| Printed shop code | Testing found it came out blank, then cut off. It now prints as a full page |
+| Reviewer test repeated | 66 of 80 correct. A one-line rule scored 67 |
+
+**Still weak:** the warning does not help shops with about ten payments a day, and it usually misses a swap of only some codes. Those shops depend on the counter check and spoken payments.
 
 ## 6. Direction from here
 

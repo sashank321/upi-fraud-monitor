@@ -97,6 +97,19 @@ Prompts were tuned on 30 development payments. The code was then fixed and run o
 - The seven risky payments the panel missed had a recognised device, an established account and no reports. Nothing recorded could reveal them.
 - Always returning a warned payment costs 22 ordinary payments here and stops no extra risky ones.
 
+## Repeat with the current code
+
+One reviewer's instructions and the ₹20,000 limit changed after that run. The current code was fixed and run once on another 80 new payments.
+
+| Version | Risky stopped (40) | Ordinary returned (40) | Correct (80) |
+| --- | ---: | ---: | ---: |
+| Original rules, no new evidence | 11 | 29 | 22 |
+| Rules with evidence points | 21 | 6 | 55 |
+| Current panel, as deployed | 31 | 5 | 66 |
+| Return on any device or account concern | 33 | 6 | 67 |
+
+The panel again beat the points rule (12 better, 1 worse, p = 0.003). Across both runs it was correct on 133 of 160 payments, and the one-line rule on 132. **The six reviewers have not been shown to beat that rule.** Their benefit is a readable explanation. No warned payment in this batch exceeded ₹20,000, so the limit itself was not exercised here. Automated tests and separate live checks cover it.
+
 ## Were the new roles different?
 
 Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% to 16%. The recipient and device reviewers were the most useful: an objection from either one stopped 32 risky and 6 ordinary payments. The behaviour analyst objected to 29 of 37 ordinary payments, because the amounts in these scenarios are unusual by design. The advocates mainly provide a readable explanation.
@@ -113,4 +126,5 @@ Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% t
 
 ```powershell
 python tests/compare_evidence.py report --split test
+python tests/compare_evidence.py report --split rerun
 ```
