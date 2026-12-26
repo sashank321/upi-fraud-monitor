@@ -7,6 +7,9 @@
 - [Open Props gradients](https://raw.githubusercontent.com/argyleink/open-props/main/src/props.gradients.css) supplies gradient 2 and gradient 22.
 - [Stripe Radar reviews](https://docs.stripe.com/radar/transaction-reviews) informs the searchable queue, selected payment details and risk evidence placement.
 
+- [jsQR 1.4.0](https://github.com/cozmo/jsQR) reads QR codes in the browser under the [Apache License 2.0](web/JSQR-LICENSE.txt).
+- [qrcode-generator 2.0.4](https://github.com/kazuhikoarase/qrcode-generator) draws shop codes. Copyright (c) 2009 Kazuhiko Arase, MIT License below.
+
 ## MIT License
 
 Copyright (c) 2020 Pouya Saadeghi  

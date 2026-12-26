@@ -4,6 +4,7 @@ import json
 import time
 from uuid import uuid4
 
+import qr_safety
 from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
 from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
                       PaymentError, Store, safety_reasons, validate_signals)
@@ -28,6 +29,8 @@ class AutonomousStore(Store):
         self.held_release_seconds = held_release_seconds
         self.model_screen_min_paise = model_screen_min_paise
         super().__init__(path)
+        with self.transaction() as db:
+            qr_safety.install(db)
 
     def queue_status(self):
         with self.connection() as db:
@@ -144,10 +147,16 @@ class AutonomousStore(Store):
         ends = (now - day * 86400 for day in range(1, 8))
         return [db.execute(query, (payee, end - 1800, end)).fetchone()[0] for end in ends]
 
-    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False, scenario="usual"):
+    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False, scenario="usual", scan=None):
         small = amount < self.model_screen_min_paise
         evidence = self.collect_evidence(db, payee, amount, now, legacy_signals=False, safety_signals=safety_signals)
-        evidence.update(scenario=scenario, context=CONTEXT_SCENARIOS[scenario])
+        context = {name: dict(facts) for name, facts in CONTEXT_SCENARIOS[scenario].items()}
+        swapped = qr_safety.swap_shops(db, payee, now)
+        if swapped:
+            context["recipient_account"]["shops_reporting_swapped_qr"] = swapped
+        evidence.update(scenario=scenario, context=context)
+        if scan is not None:
+            evidence["qr"] = qr_safety.use_scan(db, scan, payee, now)
         concerns = context_concerns(evidence)
         reasons = safety_reasons(evidence)
         if small and not reasons:
@@ -174,6 +183,8 @@ class AutonomousStore(Store):
         )
         self.post(db, transfer_id, "reserve", (PAYER, "available"), (PAYER, "reserved"), amount)
         db.execute("INSERT INTO payment_runs(transfer_id, phase) VALUES (?, 'screening')", (transfer_id,))
+        if scan is not None:
+            db.execute("UPDATE qr_scans SET transfer_id = ? WHERE id = ?", (transfer_id, scan))
         if direct:
             decision = "reverse" if reasons else "clear"
             summary = ("The sender’s safety report prevented credit. The reservation was returned. " + " ".join(reasons)

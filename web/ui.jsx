@@ -6,6 +6,7 @@ import GlassSurface from "./react-bits/GlassSurface.jsx";
 import SlideCommit from "./react-bits/SlideCommit.jsx";
 import Stepper, { Step } from "./react-bits/Stepper.jsx";
 import holdout from "./holdout-summary.json";
+import { QrCheck, ShopCode } from "./qr.jsx";
 import "./app.css";
 import "./workspace.css";
 import "./design.css";
@@ -474,6 +475,8 @@ function Sender() {
   const [payee, setPayee] = useState(pending?.payee || "");
   const [amount, setAmount] = useState(pending?.amount || "");
   const [scenario, setScenario] = useState("usual");
+  const [scanning, setScanning] = useState(false);
+  const [scan, setScan] = useState(null);
   const [errorText, setError] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
   const [reportResult, setReportResult] = useState(null);
@@ -504,7 +507,7 @@ function Sender() {
     if (!paise) return setError("Enter a positive amount with up to two decimal places.");
     if (paise > data.account.available) return setError("This amount exceeds your available balance.");
     setError("");
-    setReview({ payee, amount, scenario, safetySignals: [] });
+    setReview({ payee, amount, scenario, scan: scan?.payee === payee ? scan.id : null, safetySignals: [] });
   }
   async function authorizePayment() {
     if (inFlight.current || (!pending && (!review || controls?.paused || !confirmTo || stops[review.payee]))) return;
@@ -517,13 +520,14 @@ function Sender() {
     try {
       const { id } = await api("/api/transfers", {
         payee: draft.payee, amount: amountInPaise(draft.amount), safety_signals: draft.safetySignals,
-        scenario: draft.scenario || "usual",
+        scenario: draft.scenario || "usual", ...(draft.scan ? { scan: draft.scan } : {}),
       },
         { headers: { "Idempotency-Key": draft.key } });
       updatePending(null);
       setReview(null);
       setAmount("");
       setScenario("usual");
+      setScan(null);
       setSubmitted({ id, amount: amountInPaise(draft.amount), recipient: confirmTo?.name || draft.payee });
       setReceipt(id);
     } catch (error) {
@@ -549,6 +553,11 @@ function Sender() {
   return <div className="sender-workspace"><Intro title="Send money">Choose a recipient, review the amount, then slide to send.</Intro><Notice error>{error}</Notice>
     {reportResult && <Notice>Report recorded for {reportResult.recipient.name}. {reportResult.stopped} pending {reportResult.stopped === 1 ? "payment stopped" : "payments stopped"}.
       No new payment was sent. Check outgoing payments for any earlier credits.</Notice>}
+    {scanning && data && <QrCheck api={api} shops={data.shops} demo={data.scenarios?.length > 1} onClose={() => setScanning(false)}
+      onPay={(result) => { setPayee(result.payee.id); setScan({ id: result.scan, payee: result.payee.id });
+        if (result.amount) setAmount(String(result.amount / 100)); setError(""); setScanning(false); }}
+      onDirect={(shop) => { setPayee(shop); setScan(null); setError(""); setScanning(false); }}
+      onReport={(id) => { setScanning(false); setReportTarget(id); }} />}
     {reportTarget !== null && data && <SafetyReport initialPayee={reportTarget} data={data}
       onClose={() => setReportTarget(null)} onReported={result => {
         setReportResult(result); setReportTarget(null); setReview(null); setError("");
@@ -562,10 +571,12 @@ function Sender() {
         <form onSubmit={reviewPayment}>
         <Stepper theme="light" frame={false} step={confirming ? 2 : 1} disableStepIndicators showFooter={false} width="100%" transition="none">
         <Step title="Payment details"><div className="transfer-form">
+        {data?.shops?.length > 0 && <button type="button" className="quiet full-width scan-button" onClick={() => setScanning(true)}>▣ Scan a shop’s QR code</button>}
+        {scan && scan.payee === payee && <Notice>QR code checked. The money goes to {recipient?.name}.</Notice>}
         <fieldset className="recipient-options"><legend>Send to</legend>
           {data?.recipients.map((account) => <label key={account.id} className="recipient-option">
             <input type="radio" name="payee" value={account.id} checked={payee === account.id}
-              onChange={() => setPayee(account.id)} required />
+              onChange={() => { setPayee(account.id); setScan(null); }} required />
             <span className="recipient-avatar" aria-hidden="true">{account.name[0]}</span>
             <span><strong>{account.name}</strong><small>{account.address}</small></span>
             <span className="recipient-radio" aria-hidden="true" />
@@ -738,6 +749,7 @@ function Receiver({ user }) {
         catch { setNotice(account.address); }
       }}>Copy UPI ID</button><Notice>{notice}</Notice></Card>
     <Wallet title="Credited balance" amount={account?.available} />
+    {account && data.shop && <Card><ShopCode key={account.id} api={api} shop={data.shop} account={account} demo={data.demo} payments={data.transfers} format={timestamp} /></Card>}
     {account && <ReceiptLookup key={account.id} onReceipt={setCheckedCredit} />}</div>
     <Card className="timeline incoming-card"><h2>Incoming payments</h2><Transfers items={received} incoming references /></Card></div>
     </>;
@@ -846,6 +858,7 @@ function ContextEvidence({ context }) {
   return <div className="decision-summary context-evidence"><strong>Device and recipient account</strong>
     <p>{device.recognised ? `Sender's device recognised for ${device.first_seen_days_ago} days.` : "The sender has not used this device before."}</p>
     <p>Recipient account opened {account.age_days} days ago. {reports ? `${reports} scam ${reports === 1 ? "report" : "reports"}` : "No scam reports"} in 90 days.</p>
+    {account.shops_reporting_swapped_qr > 0 && <p><strong>Its QR code was found in place of the genuine one at {account.shops_reporting_swapped_qr} {account.shops_reporting_swapped_qr === 1 ? "shop" : "shops"}.</strong></p>}
     <small>Simulated evidence. No bank or device service was contacted.</small></div>;
 }
 

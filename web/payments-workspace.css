@@ -207,3 +207,33 @@ body:has(.sender-workspace, .bank-workspace) { background: #eef2ed; }
 .demo-situation summary { cursor: pointer; font-weight: 600; }
 .demo-situation select { width: 100%; min-height: 42px; margin: 6px 0; }
 .demo-situation small { color: var(--work-muted, #52645c); }
+
+.qr-box { display: grid; gap: 14px; }
+.qr-languages { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-languages button { min-height: 44px; padding: 6px 16px; border: 1px solid #aebbb1; border-radius: 999px; background: #fff; color: #173b32; font-size: 1rem; }
+.qr-languages button[aria-pressed="true"] { background: #143c33; color: #fff; }
+.qr-tip { margin: 0; padding: 12px 14px; border-radius: 12px; background: #eef4ef; color: #173b32; font-weight: 600; }
+.qr-shops { display: grid; gap: 8px; padding: 0; border: 0; }
+.qr-shops legend { font-weight: 700; margin-bottom: 6px; }
+.qr-shops label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border: 1px solid #cfd8d0; border-radius: 12px; font-size: 1.05rem; }
+.qr-camera { width: 100%; max-height: 46vh; border-radius: 14px; background: #000; object-fit: cover; }
+.qr-photo { display: grid; gap: 6px; font-weight: 600; }
+.qr-photo input { width: 100%; }
+.qr-result { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.qr-symbol { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; color: #fff; font-size: 4.2rem; font-weight: 800; line-height: 1; }
+.qr-good .qr-symbol { background: #14763f; }
+.qr-ask .qr-symbol { background: #8a5a00; }
+.qr-bad .qr-symbol { background: #b3261e; }
+.qr-result h2 { margin: 0; font-size: 1.45rem; line-height: 1.4; }
+.qr-bad h2 { color: #8f1d17; }
+.qr-name { display: grid; gap: 2px; margin: 0; overflow-wrap: anywhere; }
+.qr-name strong { font-size: 1.7rem; line-height: 1.25; }
+.qr-lie { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff3dc; color: #614414; }
+.qr-actions { display: grid; gap: 10px; width: 100%; }
+.qr-actions button { min-height: 52px; font-size: 1.02rem; }
+.qr-stop { border: 0; border-radius: 12px; background: #b3261e; color: #fff; font-weight: 700; }
+.qr-steps { margin: 0; padding-left: 22px; text-align: left; line-height: 1.6; }
+.qr-image { display: block; width: min(240px, 100%); margin: 0 auto; border-radius: 12px; }
+.shop-code { display: grid; gap: 12px; }
+.shop-code h2, .shop-code p { margin: 0; }
+.qr-alert { display: grid; gap: 6px; padding: 14px; border: 2px solid #b3261e; border-radius: 14px; background: #fdecea; color: #7a1712; }

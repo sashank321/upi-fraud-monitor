@@ -12,6 +12,7 @@ from threading import Event, Thread
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from autonomous_store import AutonomousStore
+import qr_safety
 from demo_auth import ACCOUNTS, DemoAuth
 from hosted_agent import HostedModel
 from laya_decisions import LayaDecisionEngine, SHADOW_POLICY
@@ -167,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.identity("sender")
                 self.send_json(200, {**self.store.view("sender"), "retries_enabled": not self.pilot,
                                      "scenarios": [] if self.pilot else list(CONTEXT_SCENARIOS),
-                                     "safety_options": SAFETY_SIGNALS, "controls": self.store.controls(),
+                                     "safety_options": SAFETY_SIGNALS, "shops": qr_safety.shops(self.store), "controls": self.store.controls(),
                                      "can_cancel": getattr(self.store, "autonomous", False)})
             elif url.path.startswith("/api/receiver/receipt/"):
                 recipient = self.identity("receiver")["account"]
@@ -178,7 +179,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, receipt)
             elif url.path == "/api/receiver":
                 recipient = self.identity("receiver")["account"]
-                self.send_json(200, self.store.view("receiver", recipient))
+                self.send_json(200, {**self.store.view("receiver", recipient),
+                                     "shop": qr_safety.shop_status(self.store, recipient), "demo": not self.pilot})
             elif url.path == "/api/session":
                 self.send_json(200, {"user": self.auth.session(self.headers.get("Cookie")),
                                      "allow_remember": not self.pilot,
@@ -276,6 +278,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.auth.check_password(actor, data.get("password"))
                 self.store.change_controls(action, actor, expected_revision=data.get("revision"), limits=data.get("limits"))
                 self.send_json(200, self.store.controls())
+            elif self.path == "/api/sender/qr-check":
+                self.identity("sender")
+                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="payer", shop=data.get("shop")))
+            elif self.path == "/api/receiver/qr-check":
+                shop = self.identity("receiver")["account"]
+                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="shop", shop=shop))
             elif self.path == "/api/sender/safety-reports":
                 self.identity("sender")
                 if not getattr(self.store, "autonomous", False):
@@ -293,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise PaymentError("Simulated situations are disabled in pilot mode.", 403)
                 transfer_id, created = self.store.transfer(
                     data.get("payee"), data.get("amount"), keys[0],
-                    safety_signals=data.get("safety_signals"), scenario=data.get("scenario", "usual"),
+                    safety_signals=data.get("safety_signals"), scenario=data.get("scenario", "usual"), scan=data.get("scan"),
                 )
                 self.send_json(201 if created else 200, {"id": transfer_id})
             elif self.path.startswith("/api/transfers/") and self.path.endswith("/cancel"):

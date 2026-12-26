@@ -451,7 +451,7 @@ class Store:
         if recipient_daily is not None and to_recipient + amount > recipient_daily:
             raise PaymentError("This payment would exceed your daily limit for this recipient.", 409)
 
-    def transfer(self, payee, amount, request_key, *, safety_signals=None, scenario="usual"):
+    def transfer(self, payee, amount, request_key, *, safety_signals=None, scenario="usual", scan=None):
         if not isinstance(scenario, str) or scenario not in CONTEXT_SCENARIOS:
             raise PaymentError("Choose a listed simulated situation.")
         if not isinstance(payee, str) or payee == PAYER:
@@ -470,6 +470,8 @@ class Store:
                 if (prior["payee"], prior["amount"], prior_signals, prior_scenario) != (payee, amount, safety_signals, scenario):
                     raise PaymentError("This request key already belongs to a different payment.", 409)
                 return prior["id"], False
+            if scan is not None and not getattr(self, "autonomous", False):
+                raise PaymentError("QR payments require the automated workspace.", 409)
             if not db.execute("SELECT 1 FROM accounts WHERE id = ?", (payee,)).fetchone():
                 raise PaymentError("Recipient does not exist.", 404)
             if db.execute("SELECT available FROM accounts WHERE id = ?", (PAYER,)).fetchone()[0] < amount:
@@ -478,7 +480,7 @@ class Store:
             self.check_debit_controls(db, payee, amount, now)
             if getattr(self, "autonomous", False):
                 return self.queue_transfer(db, payee, amount, request_key, now, safety_signals=safety_signals,
-                                           scenario=scenario), True
+                                           scenario=scenario, scan=scan), True
             if safety_signals or self.has_recent_safety_report(db, payee, now):
                 raise PaymentError("Stop and verify this payment request with the organisation independently.", 409)
             evidence = self.collect_evidence(db, payee, amount, now)

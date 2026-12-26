@@ -68,7 +68,7 @@ flowchart TD
 
 ## Last recorded validation
 
-The 26 December 2026 run reported **102 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 26 December 2026 run reported **114 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |
@@ -84,7 +84,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 ## Remaining work
 
-1. Start Docker and run the labelled screen scenarios against the pinned live checkpoint. During the handoff check, Docker's Linux engine was unavailable.
+1. Follow the [real-world readiness list](REAL-WORLD-READINESS.md). Pilot the QR check first.
 2. Evaluate the complete screening-to-settlement pipeline using independently labelled, time-separated cases, including real merchant traffic patterns. Measure missed fraud, unnecessary holds, latency and reviewer cost.
 3. Test the larger review workload under concurrent traffic and provider outages. The paired replay produced 63 additional holds, so review capacity matters.
 4. Improve independent evidence for ambiguous holds, including trusted merchant, device and bank context if an authorized partner can provide it. Model agreement alone cannot establish payment intent.
@@ -94,6 +94,8 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 - [Trained risk score, evaluation and limitations](RISK-SCORING.md)
 - [Comparison of rules, Laya and reviewers](PIPELINE-COMPARISON.md)
+- [Swapped QR code protection](QR-SAFETY.md)
+- [What is missing for real-world use](REAL-WORLD-READINESS.md)
 
 - [Payment architecture, usage scenarios and trade-offs](PAYMENT-FLOW.md)
 - [Decision policy and paired evaluation](DECISION-POLICY.md)

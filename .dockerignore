@@ -18,9 +18,11 @@ models/*
 !openbot_bridge.py
 !operations.py
 !payments.py
+!qr_safety.py
 !specialists.py
 !web/
 !web/index.html
+!web/JSQR-LICENSE.txt
 !web/ui.js
 !web/ui.css
 !web/react-bits/

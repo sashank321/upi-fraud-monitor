@@ -29,6 +29,12 @@ To replenish the demo sender, sign in as Bank, select **Reset sender balance**, 
 
 To demonstrate the added evidence, open **Simulated situation** on the Sender form and choose a phone never used before, a new recipient account or a reported account. Bank operations shows the evidence. It is invented for the simulator, and the HTTPS pilot disables it.
 
+## Check a shop's QR code
+
+Scammers paste their own code over a shop's. On Sender, choose **Scan a shop's QR code**, pick the shop, then use the camera, a photo or a simulated scan. A code that belongs to someone else cannot be paid. On Receiver, a shopkeeper can check the code on the counter, see alerts and hear payments announced. Results are spoken in English, Hindi or Telugu. [How it works and its limits](docs/QR-SAFETY.md)
+
+This project uses simulated money and is [not ready for real payments](docs/REAL-WORLD-READINESS.md).
+
 ## Sender payment controls
 
 Transfers below ₹250 can post during admission when the [activity checks](docs/DECISION-POLICY.md) find no warning. A flagged small payment enters the same screening queue as a ₹250 payment. Sender limits, Stop Switch, balances, idempotency and the rolling aggregate limit for small payments still apply. A sender-reported safety concern, including a recent report for the same recipient, returns the reservation without calling a model.
