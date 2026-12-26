@@ -237,3 +237,21 @@ body:has(.sender-workspace, .bank-workspace) { background: #eef2ed; }
 .shop-code { display: grid; gap: 12px; }
 .shop-code h2, .shop-code p { margin: 0; }
 .qr-alert { display: grid; gap: 6px; padding: 14px; border: 2px solid #b3261e; border-radius: 14px; background: #fdecea; color: #7a1712; }
+.qr-alert { grid-template-columns: auto 1fr; align-items: center; font-size: 1.15rem; line-height: 1.45; }
+.qr-alert > span { font-size: 2.2rem; }
+.qr-notice { border-color: #b98516; background: #fff6e0; color: #5f4300; }
+.shop-code button { min-height: 52px; font-size: 1.05rem; }
+.shop-check { min-height: 68px !important; font-size: 1.2rem !important; }
+.shop-today { display: grid; gap: 2px; text-align: center; }
+.shop-today strong { font-size: 2.4rem; line-height: 1.15; }
+.shop-done { color: #14663a; font-weight: 700; }
+.shop-due { color: #7a5200; font-weight: 700; }
+.shop-voice[aria-pressed="true"] { background: #143c33; color: #fff; }
+.shop-code .demo-example { min-height: 40px; border-style: dashed; font-size: .82rem; }
+.print-sheet { display: none; }
+@media print {
+  body:has(> .print-sheet) { background: #fff; }
+  body:has(> .print-sheet) > :not(.print-sheet) { display: none; }
+  .print-sheet { display: grid; justify-items: center; gap: 16px; padding: 1cm 0; color: #000; text-align: center; }
+  .print-sheet .qr-image { width: min(12cm, 90vw); border-radius: 0; }
+}

@@ -102,8 +102,8 @@ def context_concerns(case):
         concerns.append("The payment came from a device this sender has not used before")
     if account.get("scam_reports_90d", 0):
         concerns.append("Other people recently reported this recipient account")
-    if account.get("shops_reporting_swapped_qr", 0):
-        concerns.append("Shops found this account's QR code in place of their own")
+    if account.get("shops_confirming_swapped_qr", 0) >= 2:
+        concerns.append("Several shops found this account's QR code in place of their own")
     if account.get("age_days", NEW_ACCOUNT_DAYS) < NEW_ACCOUNT_DAYS and case["sender_history"]["first_payment_to_recipient"]:
         concerns.append("First payment to a recipient account opened within the last 30 days")
     return concerns

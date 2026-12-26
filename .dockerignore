@@ -19,6 +19,7 @@ models/*
 !operations.py
 !payments.py
 !qr_safety.py
+!quiet_shop.py
 !specialists.py
 !web/
 !web/index.html

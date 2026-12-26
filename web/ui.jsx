@@ -742,14 +742,16 @@ function Receiver({ user }) {
   useEffect(() => { if (data && !account) location.reload(); }, [data, account]);
   return <><Intro title="Receive payments">See what reached your account and verify a sender’s reference.</Intro><Notice error>{error}</Notice>
     <div className="columns payment-layout">
-    <div className="payment-side"><Card className="receiver-profile"><div className="profile-identity"><span className="section-icon" aria-hidden="true">↙</span>
+    <div className="payment-side">
+    {account && data.shop && <Card><ShopCode key={account.id} api={api} shop={data.shop} account={account} demo={data.demo} payments={data.transfers}
+      offline={Boolean(error)} rupees={displayMoney} clock={timestamp} /></Card>}
+    <Card className="receiver-profile"><div className="profile-identity"><span className="section-icon" aria-hidden="true">↙</span>
       <div><h2>{account?.name || user.name}</h2><p className="profile-address">{account?.address || "Loading…"}</p></div></div>
       <button className="quiet" disabled={!account} onClick={async () => {
         try { await navigator.clipboard.writeText(account.address); setNotice("UPI ID copied."); }
         catch { setNotice(account.address); }
       }}>Copy UPI ID</button><Notice>{notice}</Notice></Card>
     <Wallet title="Credited balance" amount={account?.available} />
-    {account && data.shop && <Card><ShopCode key={account.id} api={api} shop={data.shop} account={account} demo={data.demo} payments={data.transfers} format={timestamp} /></Card>}
     {account && <ReceiptLookup key={account.id} onReceipt={setCheckedCredit} />}</div>
     <Card className="timeline incoming-card"><h2>Incoming payments</h2><Transfers items={received} incoming references /></Card></div>
     </>;
@@ -858,7 +860,7 @@ function ContextEvidence({ context }) {
   return <div className="decision-summary context-evidence"><strong>Device and recipient account</strong>
     <p>{device.recognised ? `Sender's device recognised for ${device.first_seen_days_ago} days.` : "The sender has not used this device before."}</p>
     <p>Recipient account opened {account.age_days} days ago. {reports ? `${reports} scam ${reports === 1 ? "report" : "reports"}` : "No scam reports"} in 90 days.</p>
-    {account.shops_reporting_swapped_qr > 0 && <p><strong>Its QR code was found in place of the genuine one at {account.shops_reporting_swapped_qr} {account.shops_reporting_swapped_qr === 1 ? "shop" : "shops"}.</strong></p>}
+    {account.shops_confirming_swapped_qr > 0 && <p><strong>Its QR code was found in place of the genuine one at {account.shops_confirming_swapped_qr} {account.shops_confirming_swapped_qr === 1 ? "shop" : "shops"}.</strong></p>}
     <small>Simulated evidence. No bank or device service was contacted.</small></div>;
 }
 

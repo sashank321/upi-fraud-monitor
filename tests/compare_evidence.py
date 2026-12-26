@@ -15,10 +15,10 @@ from unittest.mock import patch
 from compare_pipelines import exact_p, interval, unseen
 from replay_decisions import LayaDecisionEngine, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, seed
 from laya_decisions import context_concerns, screening_context
-from orchestration import COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP, SPECIALIST_OBJECTIONS
+from orchestration import CLEARABLE_WARNING_PAISE, COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP, SPECIALIST_OBJECTIONS
 from payments import CONTEXT_SCENARIOS
 
-SEEDS = {"dev": 881001, "test": 990417}
+SEEDS = {"dev": 881001, "test": 990417, "rerun": 335577}
 # Chance of a new device, an account under 30 days old, and a scam report. Invented, and the main driver of the result.
 CONTEXT = {
     "first_payment_scam": (.05, .65, .45), "takeover_mid_jump*": (.80, 0, .02), "small_payment_drip": (.30, .60, .40),
@@ -92,7 +92,8 @@ def outcomes(row):
     return {"rules, no new evidence": not row["warnings"],
             "rules + evidence points": points < 2,
             "AI panel, warnings always return": panel and not row["warnings"],
-            "AI panel, may clear warnings": panel}
+            "AI panel, may clear warnings": panel,
+            "AI panel, clears up to the limit": panel and not (row["warnings"] and row["amount"] > CLEARABLE_WARNING_PAISE)}
 
 
 def report(output):

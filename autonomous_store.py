@@ -153,7 +153,7 @@ class AutonomousStore(Store):
         context = {name: dict(facts) for name, facts in CONTEXT_SCENARIOS[scenario].items()}
         swapped = qr_safety.swap_shops(db, payee, now)
         if swapped:
-            context["recipient_account"]["shops_reporting_swapped_qr"] = swapped
+            context["recipient_account"]["shops_confirming_swapped_qr"] = swapped
         evidence.update(scenario=scenario, context=context)
         if scan is not None:
             evidence["qr"] = qr_safety.use_scan(db, scan, payee, now)

@@ -279,11 +279,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.store.change_controls(action, actor, expected_revision=data.get("revision"), limits=data.get("limits"))
                 self.send_json(200, self.store.controls())
             elif self.path == "/api/sender/qr-check":
-                self.identity("sender")
-                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="payer", shop=data.get("shop")))
+                payer = self.identity("sender")
+                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="payer", scanner=payer["account"],
+                                                    shop=data.get("shop")))
             elif self.path == "/api/receiver/qr-check":
                 shop = self.identity("receiver")["account"]
-                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="shop", shop=shop))
+                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="shop", scanner=shop, shop=shop))
+            elif self.path == "/api/receiver/qr-confirm":
+                qr_safety.confirm_counter(self.store, self.identity("receiver")["account"], data.get("scan"))
+                self.send_json(200, {})
+            elif self.path == "/api/receiver/closed-today":
+                qr_safety.close_today(self.store, self.identity("receiver")["account"])
+                self.send_json(200, {})
             elif self.path == "/api/sender/safety-reports":
                 self.identity("sender")
                 if not getattr(self.store, "autonomous", False):

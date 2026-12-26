@@ -9,7 +9,8 @@
 | Shop QR code replaced by a scammer's | **Built and tested in the simulator.** See [QR safety](QR-SAFETY.md) |
 | Fake payment screenshot shown to a shopkeeper | **Built.** Reference check and spoken credits |
 | "Scan this to receive money", collect requests | **Built.** Rejected, with a spoken reminder that scanning only sends money |
-| Low literacy, different languages | **Partly.** Symbols and voice in three languages for QR checks. The rest of the app is in English |
+| Shop does not notice that payments stopped | **Built, tested on invented shops.** Finds a full swap the same day at shops with about 40 or more payments a day. Weak for smaller shops |
+| Low literacy, different languages | **Partly.** The shop card and QR checks use symbols and voice in three languages. Sign-in and the other screens are in English |
 | Stolen phone or account takeover | **Simulated evidence only.** Needs real device data |
 | Mule accounts and accounts with scam reports | **Simulated evidence only.** Needs bank or national fraud data |
 | Victim tricked into paying from their own phone, known account, clean recipient | **Weak.** A rule warning above ₹20,000 always returns the money. Smaller payments can pass |
@@ -35,4 +36,4 @@ These cannot be solved in this repository.
 
 ## A sensible next step
 
-QR protection is the best part to pilot first. It needs no AI, moves no money and can be tried with a few shops that agree to register their codes. Measure how often a check is wrong, whether shopkeepers use it daily, and whether customers understand the warning.
+Shop protection is the best part to pilot first. It needs no AI and moves no money. The counter check can be tried with a few shops that agree to register their codes. The payments-stopped warning also needs their payment records from a bank or provider. Measure how often a check is wrong, whether shopkeepers use it daily, and whether customers understand the warning.

@@ -7,10 +7,12 @@ from unittest.mock import patch
 
 from autonomous_store import AutonomousStore
 from demo_auth import DemoAuth
+from laya_decisions import context_concerns
 from operations import ledger_status
 from payments import PaymentError
 import qr_safety
-from qr_safety import check, parse_upi_qr, shop_status
+from qr_safety import SCREEN_CODE, check, close_today, confirm_counter, parse_upi_qr, shop_status
+from quiet_shop import quiet_shop
 
 GENUINE = "upi://pay?pa=canteen@demo&pn=Campus%20Canteen&cu=INR"
 SWAPPED = "upi://pay?pa=new-recipient@demo&pn=Campus%20Canteen&cu=INR"  # The printed name is a lie.
@@ -44,8 +46,8 @@ class SwapTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.store = AutonomousStore(Path(folder.name) / "qr.sqlite3")
 
-    def scan(self, text, shop="canteen", source="payer"):
-        return check(self.store, text, source=source, shop=shop)
+    def scan(self, text, shop="canteen", source="payer", scanner=None):
+        return check(self.store, text, source=source, scanner=scanner or (shop if source == "shop" else "demo-payer"), shop=shop)
 
     def test_swapped_code_cannot_be_paid_even_for_a_small_amount(self):
         result = self.scan(SWAPPED)
@@ -97,47 +99,123 @@ class SwapTest(unittest.TestCase):
         with self.assertRaisesRegex(PaymentError, "listed shop"):
             self.scan(GENUINE, shop="new-recipient")
 
-    def test_shopkeeper_is_alerted_and_a_clean_check_closes_the_alert(self):
+    def test_one_customer_raises_a_gentle_notice_and_the_shop_or_many_customers_an_alarm(self):
         self.assertEqual(shop_status(self.store, "canteen")["alerts"], [])
-        self.scan(SWAPPED)
-        self.scan(SWAPPED)
+        for _ in range(5):
+            self.scan(SWAPPED)
         alert, = shop_status(self.store, "canteen")["alerts"]
-        self.assertEqual((alert["name"], alert["scans"]), ("New recipient", 2))
+        self.assertEqual(alert, {"name": "New recipient", "customers": 1, "urgent": False})
         self.assertEqual(shop_status(self.store, "rent")["alerts"], [])
         self.assertIsNone(shop_status(self.store, "new-recipient"))
-        self.assertEqual(self.scan(GENUINE, source="shop")["verdict"], "match")
-        self.assertEqual(shop_status(self.store, "canteen")["alerts"], [])
+        for customer in ("second", "third"):
+            self.scan(SWAPPED, scanner=customer)
+        self.assertTrue(shop_status(self.store, "canteen")["alerts"][0]["urgent"])
+        self.scan(SWAPPED, shop="rent", source="shop")
+        self.assertTrue(shop_status(self.store, "rent")["alerts"][0]["urgent"])
+
+    def test_alert_closes_only_after_a_counter_scan_and_confirmation(self):
+        self.scan(SWAPPED, source="shop")
+        with self.assertRaisesRegex(PaymentError, "code on your counter"):
+            self.scan(GENUINE + "&tn=" + SCREEN_CODE, source="shop")
+        clean = self.scan(GENUINE, source="shop")
+        self.assertEqual(len(shop_status(self.store, "canteen")["alerts"]), 1)
+        wrong = self.scan(SWAPPED, source="shop")
+        others = self.scan(GENUINE.replace("canteen", "rent"), shop="rent", source="shop")
+        for scan in (wrong["scan"], others["scan"], self.scan(GENUINE)["scan"], "missing", None, 5):
+            with self.subTest(scan=scan), self.assertRaises(PaymentError):
+                confirm_counter(self.store, "canteen", scan)
+        confirm_counter(self.store, "canteen", clean["scan"])
+        status = shop_status(self.store, "canteen")
+        self.assertEqual((status["alerts"], status["checked_today"]), ([], True))
+        with self.assertRaises(PaymentError):
+            confirm_counter(self.store, "canteen", clean["scan"])
         self.scan(SWAPPED)
         self.assertEqual(len(shop_status(self.store, "canteen")["alerts"]), 1)
+        # Customers can still pay from the code on the shopkeeper's screen.
+        self.assertEqual(self.scan(GENUINE + "&tn=" + SCREEN_CODE)["verdict"], "match")
 
-    def test_one_payer_scan_cannot_frame_an_account(self):
-        self.scan(SWAPPED)
+    def concern(self, payee="new-recipient"):
+        payment, _ = self.store.transfer(payee, 4000, str(time.time_ns()))
+        return context_concerns(self.store.dialogue(payment))
+
+    def test_customers_cannot_frame_an_account(self):
+        for customer in map(str, range(10)):
+            for shop in ("canteen", "rent"):
+                self.scan(SWAPPED, shop=shop, scanner=customer)
         self.assertEqual(self.scan(SWAPPED, shop=None)["verdict"], "unverified")
-        payment, _ = self.store.transfer("new-recipient", 4000, "direct")
-        self.assertNotIn("shops_reporting_swapped_qr", self.store.dialogue(payment)["context"]["recipient_account"])
+        self.assertEqual(self.concern(), [])
 
-    def test_confirmed_or_repeated_swaps_send_other_payments_to_review(self):
-        for source, shops in (("shop", ["canteen"]), ("payer", ["canteen", "rent"])):
-            with self.subTest(source=source):
-                self.store = AutonomousStore(self.store.path.with_name(source + ".sqlite3"))
-                for shop in shops:
-                    self.scan(SWAPPED, shop=shop, source=source)
-                self.assertEqual(self.scan(SWAPPED, shop=None)["verdict"], "suspicious")
-                payment, _ = self.store.transfer("new-recipient", 4000, "small")
-                case = self.store.dialogue(payment)
-                self.assertEqual(case["status"], "screening")
-                self.assertEqual(case["context"]["recipient_account"]["shops_reporting_swapped_qr"], len(shops))
-                # The shared scenario table must not keep one case's reports.
-                other, _ = self.store.transfer("canteen", 4000, "other")
-                self.assertEqual(self.store.dialogue(other)["status"], "settled")
+    def test_one_shop_cannot_accuse_an_account_but_two_can(self):
+        for _ in range(5):
+            self.scan(SWAPPED, source="shop")
+        self.assertEqual((self.scan(SWAPPED, shop=None)["verdict"], self.concern()), ("unverified", []))
+        self.scan(SWAPPED, shop="rent", source="shop")
+        self.assertEqual(self.scan(SWAPPED, shop=None)["verdict"], "suspicious")
+        self.assertEqual(self.concern(), ["Several shops found this account's QR code in place of their own"])
+        self.assertEqual(self.concern("canteen"), [])  # The shared scenario table must not keep another case's reports.
 
-    def test_checks_are_rate_limited(self):
+    def test_rate_limit_applies_to_each_person(self):
         for _ in range(qr_safety.CHECKS_PER_MINUTE):
-            self.scan(GENUINE)
+            self.scan(GENUINE.replace("canteen", "rent"), shop="rent", source="shop")
         with self.assertRaises(PaymentError) as limited:
-            self.scan(GENUINE)
+            self.scan(GENUINE, shop="rent", source="shop")
         self.assertEqual(limited.exception.status, 429)
         self.assertEqual(self.scan(GENUINE, source="shop")["verdict"], "match")
+        self.assertEqual(self.scan(GENUINE)["verdict"], "match")
+
+    def test_older_database_is_upgraded_without_losing_scans(self):
+        with self.store.transaction() as db:
+            db.execute("DROP TABLE qr_scans")
+            db.execute("""CREATE TABLE qr_scans (id TEXT PRIMARY KEY, source TEXT NOT NULL, shop_id TEXT, address TEXT NOT NULL,
+                          payee TEXT, verdict TEXT NOT NULL, created_at REAL NOT NULL, transfer_id TEXT)""")
+            db.execute("INSERT INTO qr_scans VALUES ('old', 'payer', 'canteen', 'x@demo', NULL, 'mismatch', ?, NULL)", (time.time(),))
+        self.store = AutonomousStore(self.store.path)
+        self.assertEqual(shop_status(self.store, "canteen")["alerts"][0]["name"], "x@demo")
+        self.assertEqual(self.scan(GENUINE)["verdict"], "match")
+
+    def test_quiet_warning_reaches_the_shop_and_a_closed_day_silences_it(self):
+        now = 1_790_000_000 // 86400 * 86400 + 12 * 3600
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM prior_payments")
+            db.executemany("INSERT INTO prior_payments VALUES (?, 'canteen', 2000, ?)",
+                           [(f"c{day}-{n}", now - day * 86400 - n * 600) for day in range(1, 25) for n in range(18)])
+        with patch("qr_safety.time.time", return_value=now):
+            self.assertEqual(shop_status(self.store, "canteen")["quiet"], {"hours": 3, "received": 0, "usual": 18})
+            self.assertIsNone(shop_status(self.store, "rent")["quiet"])
+            close_today(self.store, "canteen")
+            close_today(self.store, "canteen")
+            status = shop_status(self.store, "canteen")
+            self.assertEqual((status["quiet"], status["closed_today"]), (None, True))
+        with patch("qr_safety.time.time", return_value=now + 86400):
+            self.assertFalse(shop_status(self.store, "canteen")["closed_today"])
+        with self.assertRaises(PaymentError):
+            close_today(self.store, "new-recipient")
+
+
+class QuietShopTest(unittest.TestCase):
+    now = 1_790_000_000 // 86400 * 86400 + 12 * 3600
+
+    def days(self, days, count=18, skip=()):
+        return [self.now - day * 86400 - n * 600 for day in days if day not in skip for n in range(count)]
+
+    def test_stays_silent_when_it_cannot_know(self):
+        for name, credits in (("new shop", self.days(range(1, 9))), ("no payments ever", []), ("tiny shop", self.days(range(1, 28), 3)),
+                              ("normal day", self.days(range(0, 28))), ("slow but trading", self.days(range(1, 28)) + self.days([0], 5)),
+                              ("weekly holiday", self.days(range(1, 28), skip=(7, 14, 21))),
+                              ("shop that stopped long ago", self.days(range(20, 28)))):
+            with self.subTest(name=name):
+                self.assertIsNone(quiet_shop(credits, self.now))
+
+    def test_warns_when_money_stops_even_with_an_unsorted_history_or_one_festival(self):
+        self.assertEqual(quiet_shop(self.days(range(1, 28))[::-1], self.now)["received"], 0)
+        self.assertIsNotNone(quiet_shop(self.days(range(1, 28)) + self.days([3], 18), self.now))
+
+
+class SignInTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = AutonomousStore(Path(folder.name) / "auth.sqlite3")
 
     def test_wrong_passwords_lock_one_account_only(self):
         auth = DemoAuth(self.store, self.store.path.with_suffix(".signins.json"))

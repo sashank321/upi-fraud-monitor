@@ -2,6 +2,7 @@
 
 The name inside a QR is chosen by whoever printed it. Only the account behind the address identifies the payee.
 """
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import re
 import time
@@ -9,12 +10,16 @@ from urllib.parse import parse_qsl, urlsplit
 from uuid import uuid4
 
 from payments import MAX_PAYMENT_PAISE, PAYER, PaymentError
+from quiet_shop import HISTORY_DAYS, INDIA, india_day, quiet_shop
 
 SCAN_SECONDS = 600
 ALERT_SECONDS = 7 * 86400
 PATTERN_SECONDS = 30 * 86400
 KEEP_SECONDS = 90 * 86400
 CHECKS_PER_MINUTE = 30
+CONFIRMING_SHOPS = 2  # One shop could accuse a rival. A customer's scan never accuses anyone.
+CUSTOMERS_FOR_ALARM = 3
+SCREEN_CODE = "shown-on-phone"  # Marks the code on the shopkeeper's own screen, which is not the one on the counter.
 ADDRESS = re.compile(r"[a-z0-9][a-z0-9._-]{1,99}@[a-z][a-z0-9.-]{1,49}")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shop_accounts (
@@ -23,6 +28,8 @@ CREATE TABLE IF NOT EXISTS shop_accounts (
 CREATE TABLE IF NOT EXISTS qr_scans (
     id TEXT PRIMARY KEY, source TEXT NOT NULL CHECK (source IN ('payer', 'shop')), shop_id TEXT REFERENCES accounts(id),
     address TEXT NOT NULL, payee TEXT REFERENCES accounts(id), verdict TEXT NOT NULL, created_at REAL NOT NULL, transfer_id TEXT);
+CREATE TABLE IF NOT EXISTS shop_days (
+    shop_id TEXT NOT NULL REFERENCES accounts(id), day TEXT NOT NULL, closed_at REAL NOT NULL, PRIMARY KEY (shop_id, day));
 CREATE INDEX IF NOT EXISTS qr_scans_shop ON qr_scans(shop_id, created_at);
 CREATE INDEX IF NOT EXISTS qr_scans_payee ON qr_scans(payee, verdict, created_at);
 """
@@ -65,7 +72,7 @@ def parse_upi_qr(text):
         if not 0 <= amount <= MAX_PAYMENT_PAISE:
             raise PaymentError("The amount in this QR code is above the payment limit.")
         amount = amount or None
-    return {"address": address, "claimed_name": values.get("pn", "")[:100], "amount": amount}
+    return {"address": address, "claimed_name": values.get("pn", "")[:100], "amount": amount, "on_screen": values.get("tn") == SCREEN_CODE}
 
 
 def plain(name):
@@ -76,20 +83,20 @@ def install(db):
     for statement in SCHEMA.split(";"):
         if statement.strip():
             db.execute(statement)
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(qr_scans)")}
+    if "scanner" not in columns:
+        db.execute("ALTER TABLE qr_scans ADD COLUMN scanner TEXT")
+    if "cleared_at" not in columns:
+        db.execute("ALTER TABLE qr_scans ADD COLUMN cleared_at REAL")
     if not db.execute("SELECT 1 FROM shop_accounts LIMIT 1").fetchone():
         db.executemany("INSERT INTO shop_accounts SELECT id, id FROM accounts WHERE id = ?", [(shop,) for shop in DEMO_SHOPS])
 
 
 def swap_shops(db, payee, now):
-    """Shops where this account's code was found in place of the shop's own.
-
-    One payer's scan could be a mistake or malice, so it counts only when the shop confirmed it
-    or the same account turned up at two or more shops.
-    """
-    rows = db.execute("""SELECT shop_id, MAX(source = 'shop') AS confirmed FROM qr_scans
-                         WHERE payee = ? AND verdict = 'mismatch' AND created_at > ? GROUP BY shop_id""",
-                      (payee, now - PATTERN_SECONDS)).fetchall()
-    return len(rows) if len(rows) >= 2 or any(row["confirmed"] for row in rows) else 0
+    """Count shops whose own check found this account's code in place of theirs."""
+    return db.execute("""SELECT COUNT(DISTINCT shop_id) FROM qr_scans
+                         WHERE payee = ? AND source = 'shop' AND verdict = 'mismatch' AND created_at > ?""",
+                      (payee, now - PATTERN_SECONDS)).fetchone()[0]
 
 
 def belongs(db, shop, payee):
@@ -97,7 +104,7 @@ def belongs(db, shop, payee):
                                       (shop, payee)).fetchone() is not None
 
 
-def check(store, text, *, source, shop=None):
+def check(store, text, *, source, scanner, shop=None):
     if not getattr(store, "autonomous", False):
         raise PaymentError("QR checks require the automated workspace.", 409)
     code = parse_upi_qr(text)
@@ -106,9 +113,11 @@ def check(store, text, *, source, shop=None):
         if shop is not None and (not isinstance(shop, str) or not db.execute(
                 "SELECT 1 FROM shop_accounts WHERE shop_id = ?", (shop,)).fetchone()):
             raise PaymentError("Choose a listed shop.")
-        recent = db.execute("SELECT COUNT(*) FROM qr_scans WHERE source = ? AND created_at > ?", (source, now - 60)).fetchone()[0]
+        recent = db.execute("SELECT COUNT(*) FROM qr_scans WHERE scanner = ? AND created_at > ?", (scanner, now - 60)).fetchone()[0]
         if recent >= CHECKS_PER_MINUTE:
             raise PaymentError("Too many QR checks. Wait a minute and try again.", 429)
+        if source == "shop" and code["on_screen"]:
+            raise PaymentError("That is the code on this phone. Scan the code on your counter.")
         account = None
         if code["address"].endswith("@demo"):
             account = db.execute("SELECT id, name FROM accounts WHERE id = ? AND id != ?",
@@ -119,11 +128,11 @@ def check(store, text, *, source, shop=None):
         elif payee is None:
             verdict = "unknown"
         else:
-            verdict = "suspicious" if swap_shops(db, payee, now) else "unverified"
+            verdict = "suspicious" if swap_shops(db, payee, now) >= CONFIRMING_SHOPS else "unverified"
         scan = uuid4().hex
         db.execute("DELETE FROM qr_scans WHERE created_at < ?", (now - KEEP_SECONDS,))
-        db.execute("INSERT INTO qr_scans(id, source, shop_id, address, payee, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (scan, source, shop, code["address"], payee, verdict, now))
+        db.execute("INSERT INTO qr_scans(id, source, scanner, shop_id, address, payee, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (scan, source, scanner, shop, code["address"], payee, verdict, now))
         owner = db.execute("SELECT id, name FROM accounts WHERE id = ?", (shop,)).fetchone() if shop else None
     return {"scan": scan, "verdict": verdict, "amount": code["amount"], "address": code["address"],
             "payee": dict(account) if account else None, "shop": dict(owner) if owner else None,
@@ -144,25 +153,56 @@ def use_scan(db, scan, payee, now):
     return {"verdict": "match" if row["shop_id"] else row["verdict"], "shop": row["shop_id"]}
 
 
+def confirm_counter(store, shop, scan):
+    """Close alerts only after a genuine scan and the shopkeeper's word that every code on the counter was checked."""
+    with store.transaction() as db:
+        now = time.time()
+        changed = db.execute("""UPDATE qr_scans SET cleared_at = ? WHERE id = ? AND shop_id = ? AND source = 'shop'
+                                AND verdict = 'match' AND cleared_at IS NULL AND created_at > ?""",
+                             (now, scan if isinstance(scan, str) else "", shop, now - SCAN_SECONDS)).rowcount
+        if not changed:
+            raise PaymentError("Scan the code on your counter again.", 409)
+
+
+def close_today(store, shop):
+    with store.transaction() as db:
+        now = time.time()
+        if not db.execute("SELECT 1 FROM shop_accounts WHERE shop_id = ?", (shop,)).fetchone():
+            raise PaymentError("This account has no shop.", 404)
+        db.execute("INSERT OR IGNORE INTO shop_days VALUES (?, ?, ?)", (shop, india_day(now), now))
+
+
 def shop_status(store, shop):
-    """What a shopkeeper needs: their genuine code, and whether another account's code was scanned at their shop."""
+    """What a shopkeeper needs: a genuine code, warnings about other codes, and whether payments went quiet."""
     if not getattr(store, "autonomous", False):
         return None
     with store.connection() as db:
+        now = time.time()
         owner = db.execute("""SELECT id, name FROM accounts WHERE id = ?
                               AND EXISTS (SELECT 1 FROM shop_accounts WHERE shop_id = accounts.id)""", (shop,)).fetchone()
         if owner is None:
             return None
-        # A later clean check by the shop closes earlier alerts.
-        cleared = db.execute("SELECT MAX(created_at) FROM qr_scans WHERE shop_id = ? AND source = 'shop' AND verdict = 'match'",
-                             (shop,)).fetchone()[0] or 0
-        rows = db.execute("""SELECT COALESCE(a.name, s.address) AS name, COUNT(*) AS scans, MAX(s.created_at) AS last
+        cleared = db.execute("SELECT MAX(cleared_at) FROM qr_scans WHERE shop_id = ?", (shop,)).fetchone()[0] or 0
+        rows = db.execute("""SELECT COALESCE(a.name, s.address) AS name, MAX(s.source = 'shop') AS confirmed,
+                                    COUNT(DISTINCT CASE WHEN s.source = 'payer' THEN s.scanner END) AS customers, MAX(s.created_at) AS last
                              FROM qr_scans s LEFT JOIN accounts a ON a.id = s.payee
                              WHERE s.shop_id = ? AND s.verdict = 'mismatch' AND s.created_at > ?
-                             GROUP BY s.address ORDER BY last DESC LIMIT 5""",
-                          (shop, max(cleared, time.time() - ALERT_SECONDS))).fetchall()
-    return {"address": owner["id"] + "@demo", "name": owner["name"], "last_clean_check": cleared or None,
-            "alerts": [dict(row) for row in rows]}
+                             GROUP BY s.address ORDER BY confirmed DESC, customers DESC, last DESC LIMIT 5""",
+                          (shop, max(cleared, now - ALERT_SECONDS))).fetchall()
+        midnight = datetime.fromtimestamp(now, INDIA).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        today = db.execute("""SELECT COUNT(*) AS payments, COALESCE(SUM(amount), 0) AS amount, MAX(resolved_at) AS last FROM transfers
+                              WHERE status = 'settled' AND resolved_at >= ? AND payee IN (SELECT payee FROM shop_accounts WHERE shop_id = ?)""",
+                           (midnight, shop)).fetchone()
+        closed = db.execute("SELECT 1 FROM shop_days WHERE shop_id = ? AND day = ?", (shop, india_day(now))).fetchone()
+        credits = [row[0] for row in db.execute("""
+            SELECT p.settled_at FROM prior_payments p JOIN shop_accounts s ON s.payee = p.payee WHERE s.shop_id = ?1 AND p.settled_at BETWEEN ?2 AND ?3
+            UNION ALL SELECT t.resolved_at FROM transfers t JOIN shop_accounts s ON s.payee = t.payee
+            WHERE s.shop_id = ?1 AND t.status = 'settled' AND t.resolved_at BETWEEN ?2 AND ?3""", (shop, now - HISTORY_DAYS * 86400, now))]
+    return {"address": owner["id"] + "@demo", "name": owner["name"], "last_check": cleared or None,
+            "checked_today": bool(cleared) and india_day(cleared) == india_day(now), "screen_code": SCREEN_CODE,
+            "alerts": [{"name": row["name"], "customers": row["customers"],
+                        "urgent": bool(row["confirmed"]) or row["customers"] >= CUSTOMERS_FOR_ALARM} for row in rows],
+            "today": dict(today), "closed_today": bool(closed), "quiet": None if closed else quiet_shop(credits, now)}
 
 
 def shops(store):

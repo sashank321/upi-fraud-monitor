@@ -68,7 +68,7 @@ flowchart TD
 
 ## Last recorded validation
 
-The 26 December 2026 run reported **114 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 26 December 2026 run reported **119 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |

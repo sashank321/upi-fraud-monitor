@@ -4,38 +4,61 @@
 
 A scammer pastes their own QR code over a shop's code. Customers pay the scammer, and the shopkeeper finds out later. Police have reported cases in [Khajuraho](https://www.freepressjournal.in/amp/bhopal/fraudsters-replace-qr-codes-of-dozens-shopkeepers-to-redirect-payment-in-their-bank-accounts-in-mps-khajuraho), [Mumbai](https://www.lokmattimes.com/mumbai/mumbai-man-replaces-qr-codes-at-shops-diverts-customer-payments-to-his-account-arrested-a522) and [Delhi](https://thenewsmill.com/2025/12/delhi-police-crack-qr-code-tampering-based-cyber-fraud-case/). Individual payments are small and look normal, so amount checks and reviewers cannot catch them.
 
-## What the app does
+## Protection for the shopkeeper
 
-| Moment | Protection |
+This comes first, because it works whichever app the customer uses.
+
+| Protection | How it works |
 | --- | --- |
-| Customer scans at a listed shop | The server compares the account behind the code with the shop's registered accounts. A mismatch cannot be paid. The customer can pay the shop directly. |
-| Customer scans at an unlisted place | The app shows the real account name in large text and asks the shopkeeper to confirm it. The name printed inside a code is never trusted. |
-| Another account's code is scanned at a shop | The shopkeeper sees an alert with that account's name until a clean check. |
-| Shopkeeper opens in the morning | They point the phone at the counter. A tick or cross appears and is read aloud. |
-| Customer says they have paid | The shop's phone can announce each real credit, which also exposes fake payment screenshots. |
-| One account's code appears at several shops, or a shop confirms a swap | Every payment to that account goes to review, including small ones. |
-| Code asks for approval of a collect request, opens a website, repeats a field or uses look-alike letters | Rejected with a plain explanation. |
+| Payments have stopped | Compares the last three and six hours with the same hours on earlier days. A silent till raises a spoken warning. One tap says the shop is closed today. |
+| Counter check | The shopkeeper points the phone at the counter code and sees a tick or a cross. The code shown on the phone's own screen is refused, so it cannot stand in for the counter. |
+| Spoken payments | Each real credit is announced. No sound means no money, whatever the customer's screen shows. |
+| Daily reminder | The card asks for a counter check each day, and says so aloud when voice is on. |
 
-Results are shown and spoken in English, Hindi or Telugu. If the phone has no voice for a language, the app says so.
+The whole card is shown and spoken in English, Hindi or Telugu. Dangers repeat every two minutes while voice is on.
 
-## Abuse and edge cases covered
+## Protection for a customer using this app
 
-- A single customer scan cannot mark an account as suspicious. It needs a shop's own check or two different shops.
+The server compares the account behind a scanned code with the shop's registered accounts. A mismatch cannot be paid. At an unlisted place, the app shows the real account name and asks the shopkeeper to confirm it. Collect requests, websites, repeated fields and look-alike letters are refused.
+
+## How well the quiet warning works
+
+Measured with `tests/evaluate_quiet_shop.py` on 300 invented shops that were not used for tuning. The whole code was swapped at 11:00.
+
+| Usual payments a day | Days with a false alarm | Swap found the same day | Typical delay |
+| ---: | ---: | ---: | ---: |
+| 10 | 0 of 398 | 0 of 60 | Not detected |
+| 20 | 0 of 400 | 40 of 60 | 8.5 hours |
+| 40 | 3 of 396 | 60 of 60 | 6 hours |
+| 80 | 3 of 398 | 60 of 60 | 3 hours |
+| 150 | 1 of 403 | 60 of 60 | 3 hours |
+
+- **It does not help very small shops.** Ten payments a day are too few to tell a swap from a slow day. They need the counter check and spoken payments.
+- **It usually misses a partial swap.** When only one of two codes was replaced, it was found in 11 of 300 shops.
+- It needs ten days of history and stays silent on a regular weekly holiday. An unplanned closure or a network failure can still cause a false alarm.
+
+The shops are invented, with random daily swings. Real shops will differ.
+
+## Attacks it was tested against
+
+- Customers cannot make an account look suspicious, however many scan. Two different shops must each confirm it with their own check.
+- One customer's scan gives the shop a gentle notice. An alarm needs the shop's own check or three different customers.
+- Limits of 30 checks a minute apply per person, so nobody can block another shop.
+- An alert closes only after a genuine counter scan and the shopkeeper's answer that every code was checked.
 - A scan works once, for ten minutes, for the account it found. The server repeats the check when paying.
-- Checks are limited to 30 a minute. Records are deleted after 90 days.
-- A mismatch at an honest shop, such as a relative's code, is stopped too. The customer can still pay the registered account.
 
 ## What it cannot do yet
 
-- It protects only customers whose app has this check. A customer using another UPI app is unprotected, though the shop's own check and spoken credits still help.
-- The customer chooses the shop from a list. A real app would suggest nearby registered shops from the phone's location.
-- Shop registration must be verified in person or by the acquiring bank. A scammer who registers a shop first would defeat it.
-- If a customer picks "Another shop or person" and confirms a wrong name, the payment continues to the normal checks.
-- The spoken credit needs the page open, sound on and a connection. A dedicated soundbox is more dependable.
-- The camera needs HTTPS or `localhost`. Photo and typed input work elsewhere.
-- Counts of affected shops use one simulated payer. A real service must count distinct customers.
-- Native speakers have not checked the Hindi and Telugu wording, and no shopkeeper has tried the screens.
+- **The quiet warning needs the shop's payment records.** Only its bank or payment provider can supply them.
+- It takes the shopkeeper's word that every code was checked.
+- Two dishonest shops acting together could still accuse an account. The result is a review, not a block.
+- The simulator has one customer login, so the three-customer alarm is covered by automated tests only.
+- Shop registration must be verified in person or by the bank. A scammer who registers first would defeat it.
+- Voice needs the page open, sound on and a connection. A dedicated soundbox is more dependable. Some phones have no Hindi or Telugu voice.
+- The camera needs HTTPS or `localhost`. Photos and typed codes work elsewhere.
+- Sign-in, payment history and some error details are still in English.
+- Native speakers have not checked the Hindi and Telugu, and no shopkeeper has tried it. Tests used clean images, without glare or torn stickers.
 
 ## Test it
 
-`python -m unittest tests/test_qr_safety.py` covers the rules. `node tests/browser_qr.cjs` reads real QR images in Chrome. Set `QR_CAMERA=1` with ffmpeg installed to include a simulated camera.
+`python -m unittest discover -s tests -p "test_qr_safety.py"` covers the rules and attacks. `node tests/browser_qr.cjs` reads real QR images in Chrome. Set `QR_CAMERA=1` with ffmpeg installed to include a simulated camera.

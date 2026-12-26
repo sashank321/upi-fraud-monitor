@@ -42,7 +42,7 @@ REVIEW_ASSIGNMENTS = {
         "large payments in ten minutes. An amount up to about twice the usual, or a first payment of modest size, is ordinary. "
         "A jump of several times the usual with no similar earlier payment is a danger sign."),
     "ledger-reviewer": (
-        "You judge only the account receiving the money. Scam reports from other people, shops reporting this account's QR code in "
+        "You judge only the account receiving the money. Scam reports from other people, two or more shops confirming its QR code in "
         "place of their own, or an account opened within about a month, are danger signs. An account older than a year with no reports is ordinary, and many payers on such an account look like a shop."),
     "verification-coach": (
         "You judge only whether the real account holder is likely to be paying. A device never used before is a danger sign for account "

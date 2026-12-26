@@ -31,7 +31,7 @@ To demonstrate the added evidence, open **Simulated situation** on the Sender fo
 
 ## Check a shop's QR code
 
-Scammers paste their own code over a shop's. On Sender, choose **Scan a shop's QR code**, pick the shop, then use the camera, a photo or a simulated scan. A code that belongs to someone else cannot be paid. On Receiver, a shopkeeper can check the code on the counter, see alerts and hear payments announced. Results are spoken in English, Hindi or Telugu. [How it works and its limits](docs/QR-SAFETY.md)
+Scammers paste their own code over a shop's. On Sender, choose **Scan a shop's QR code**, pick the shop, then use the camera, a photo or a simulated scan. A code that belongs to someone else cannot be paid. On Receiver, a shopkeeper can check the counter code, hear payments announced, and get a warning when payments stop. The shop card is shown and spoken in English, Hindi or Telugu. [How it works and its limits](docs/QR-SAFETY.md)
 
 This project uses simulated money and is [not ready for real payments](docs/REAL-WORLD-READINESS.md).
 
