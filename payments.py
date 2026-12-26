@@ -226,7 +226,7 @@ class Store:
         return [row["amount"] for row in db.execute(
             f"""WITH imported AS (
                     SELECT amount, settled_at AS paid_at FROM prior_payments
-                    WHERE payer = :payer AND settled_at < :before {recipient_filter}
+                    WHERE payer = :payer AND settled_at <= :before {recipient_filter}
                     ORDER BY settled_at DESC LIMIT :limit
                 ), posted AS (
                     SELECT amount, resolved_at AS paid_at FROM transfers
@@ -245,16 +245,23 @@ class Store:
         history_end = now if legacy_signals else now - 600
         history = Store.historical_amounts(db, history_end)
         recipient_amounts = Store.historical_amounts(db, history_end, payee)
+        # Settled transfers enter history exactly ten minutes after settlement.
+        # Use the same clock for recent credits, including delayed releases.
         recent = db.execute(
             """SELECT COUNT(*) AS payment_count, COALESCE(SUM(amount), 0) AS total_paise,
                       COALESCE(MAX(amount), 0) AS largest_paise,
                       COUNT(DISTINCT payee) AS recipient_count_distinct,
-                      COUNT(CASE WHEN payee = ? THEN 1 END) AS recipient_count,
-                      COALESCE(SUM(CASE WHEN payee = ? THEN amount END), 0) AS recipient_total_paise,
-                      MIN(CASE WHEN payee = ? THEN amount END) AS recipient_smallest_paise
-               FROM transfers
-               WHERE payer = ? AND created_at BETWEEN ? AND ? AND status IN ('held', 'settled')""",
-            (payee, payee, payee, PAYER, now - 600, now),
+                      COUNT(CASE WHEN payee = :payee THEN 1 END) AS recipient_count,
+                      COALESCE(SUM(CASE WHEN payee = :payee THEN amount END), 0) AS recipient_total_paise,
+                      MIN(CASE WHEN payee = :payee THEN amount END) AS recipient_smallest_paise
+               FROM (
+                   SELECT payee, amount FROM transfers
+                   WHERE payer = :payer AND status = 'held' AND created_at > :start AND created_at <= :now
+                   UNION ALL
+                   SELECT payee, amount FROM transfers
+                   WHERE payer = :payer AND status = 'settled' AND resolved_at > :start AND resolved_at <= :now
+               )""",
+            {"payee": payee, "payer": PAYER, "start": now - 600, "now": now},
         ).fetchone()
         cutoff = now - 86400
         inbound = db.execute(

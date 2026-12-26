@@ -57,6 +57,8 @@ The [pilot deployment runbook](docs/PILOT-DEPLOYMENT.md) covers the HTTPS profil
 
 ## Local development
 
+In **Bank operations → Decision evidence**, new Laya screenings can show a [simulated risk probability](docs/RISK-SCORING.md). The estimate uses payment activity independently of Laya’s confidence. It is advisory and has no authority over transfers. The packaged scorer runs with the Python standard library.
+
 ```powershell
 npm ci
 npm run build

@@ -260,6 +260,8 @@ class AutonomousStore(Store):
                     db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
             self.insert_turn(db, transfer_id, turn, now)
             if stage == "screen":
+                if "risk" in turn.get("assessment", {}):
+                    evidence["risk"] = turn["assessment"]["risk"]
                 evidence["reasons"] = [turn["summary"]] if decision == "hold" else []
                 evidence["hold_reasons"] = turn.get("assessment", {}).get("risk_reasons", []) if decision == "hold" else []
                 db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))

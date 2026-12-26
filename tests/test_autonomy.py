@@ -160,6 +160,11 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(case["status"], "settled")
         self.assertFalse(case["considered_hold"])
         self.assertEqual([(turn["agent"], turn["decision"]) for turn in case["turns"]], [("laya", "clear")])
+        self.assertEqual(case["risk"], case["turns"][0]["assessment"]["risk"])
+        self.assertTrue(case["risk"]["advisory"])
+        self.assertEqual(self.store.view("bank")["transfers"][0]["risk"], case["risk"])
+        self.assertNotIn("risk", self.store.view("sender")["transfers"][0])
+        self.assertNotIn("risk", self.store.view("receiver", "canteen")["transfers"][0])
         self.assertTrue(all(not provider.inputs for provider in orchestrator.providers.values()))
         self.assertEqual([body["stage"] for _, body in self.laya.inputs], ["screen"])
 

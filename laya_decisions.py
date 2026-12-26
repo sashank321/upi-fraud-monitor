@@ -8,6 +8,8 @@ import os
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
+from risk_scoring import estimate
+
 MODEL = "convaiinnovations/laya"
 REVISION = "e333cb7c823cd1787276228260f56d02fbf5180b"
 ROUTINE_CLEAR_MIN = .55
@@ -255,7 +257,7 @@ class LayaDecisionEngine:
         abstained = bool(answer.get("abstain") or answer.get("unbound"))
         if abstained or confidence < minimum:
             decision = "hold" if stage == "screen" else "reverse"
-        summary = f"Laya selected {choice} ({confidence:.1%} model probability)."
+        summary = f"Laya selected {choice} ({confidence:.1%} confidence in that choice)."
         if decision != choice:
             summary += f" Confidence safeguard applied: {decision}."
         if stage == "final" and case and case.get("safety_review"):
@@ -274,6 +276,8 @@ class LayaDecisionEngine:
                       "risk_reasons": reasons, "usage": result.get("usage", {})}
         if stage == "screen" and case:
             assessment["screening_policy"] = SCREENING_POLICY
+            assessment["risk"] = ({"unavailable": "abstained"} if abstained else
+                                  estimate(case, REVISION, SCREENING_POLICY))
             # This is observational metadata. The ledger receives the original decision above.
             shadow_clear = choice == "clear" and not (abstained or reasons) and confidence >= SHADOW_CLEAR_MIN
             assessment["shadow"] = {"policy": SHADOW_POLICY, "decision": "clear" if shadow_clear else "hold",

@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import Thread
 from app import Handler
 from autonomous_store import AutonomousStore
+from laya_decisions import LayaDecisionEngine, MODEL, REVISION
 from demo_auth import DemoAuth
 from orchestration import PaymentOrchestrator
 from types import SimpleNamespace
@@ -31,14 +32,25 @@ with TemporaryDirectory() as folder:
                         for day in (0, 2, 4) for i in range(6)])
     ref, _ = store.transfer("rent", 45000, "reversal")
     _, token = store.claim_run()
-    store.publish_turn(ref, token, dict(stage="screen", agent="system", model=None, audience="Ledger",
-                                      decision="reverse", summary="Test reversal."))
+    result = {"model": MODEL, "revision": REVISION,
+              "answer": {"choice": "clear", "probabilities": {"clear": 0.8, "hold": 0.2}}}
+    screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(ref))
+    store.publish_turn(ref, token, dict(screen, audience="Review"))
+    _, token = store.claim_run("deliberating")
+    store.publish_turn(ref, token, dict(stage="final", agent="system", model=None, audience="Ledger",
+                                       decision="reverse", summary="Test reversal."))
+    outside, _ = store.transfer("new-recipient", 500000, "outside-model-range")
+    _, token = store.claim_run("screening")
+    screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(outside))
+    assert screen["decision"] == "hold" and screen["assessment"]["risk"]["unavailable"] == "amount"
+    store.publish_turn(outside, token, dict(screen, audience="Review"))
+    store.cancel_pending(outside, "sender")
     handler = partial(Handler, store=store, auth=auth, model=None, public_url=None, openbot_url=None,
                       orchestrator=PaymentOrchestrator(store, None, SimpleNamespace(models={})))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         credentials = json.loads(login.read_text())
-        print(json.dumps([server.server_port, credentials["sender"], credentials["bank"], ref]))
+        print(json.dumps([server.server_port, credentials["sender"], credentials["bank"], ref, outside]))
         input()
         server.shutdown()
         assert ledger_status(store.path)["balanced"]
@@ -49,7 +61,7 @@ async function run() {
   const ended = once(server, "exit");
   try {
     const [line] = await once(createInterface({ input: server.stdout }), "line");
-    const [port, password, bankPassword, reference] = JSON.parse(line);
+    const [port, password, bankPassword, reference, outside] = JSON.parse(line);
     const origin = "http://127.0.0.1:" + port;
     browser = await chromium.launch({channel: "chrome", headless: true});
     const page = await browser.newPage({viewport: {width: 390, height: 844}});
@@ -95,7 +107,7 @@ async function run() {
     const state = await (await page.request.get(origin + "/api/sender")).json();
     assert.equal(state.account.available, 10000000 - 4000);
     assert.equal(state.account.reserved, 0);
-    assert.equal(state.transfers.length, 3);
+    assert.equal(state.transfers.length, 4);
     const bank = await browser.newPage({viewport: {width: 1366, height: 850}});
     bank.on("pageerror", error => errors.push(error.message));
     bank.setDefaultTimeout(8000);
@@ -104,8 +116,17 @@ async function run() {
     await bank.locator("#password").fill(bankPassword);
     await bank.locator(".access-form button").click();
     await bank.getByText("Recipient traffic at the same time of day").waitFor();
+    const risk = bank.getByRole("region", {name: "Synthetic risk estimate"});
+    await risk.getByText("Simulated risk estimate").waitFor();
+    assert.match(await risk.locator(".risk-score strong").innerText(), /%$/);
+    await risk.getByText("How to read this score").click();
+    await risk.getByText(/synthetic-risk-/).waitFor();
     await bank.getByText(/0 · 6 · 0 · 6 · 0 · 0 · 0/).waitFor();
     console.log("Bank: matched half-hour recipient counts displayed");
+    await bank.goto(origin + "/bank?case=" + outside);
+    await bank.getByText(/Risk estimate unavailable.*outside the model/).waitFor();
+    assert.equal(await risk.count(), 0);
+    console.log("Bank: out-of-range transfer explains the missing estimate with no stale score");
     assert.deepEqual(errors, []);
     console.log("Desktop: retry, pending report, receipt, balances and ledger checks passed");
   } finally {

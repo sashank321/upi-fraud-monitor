@@ -10,6 +10,8 @@ RUN --mount=type=cache,id=upi-trixie-packages,target=/var/lib/apt/lists,sharing=
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.9-1~deb13u1' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.17.4-2+deb13u1'
 COPY UI-LICENSES.md ./
+COPY risk_scoring.py ./
+COPY models/screen-risk.json models/
 COPY app.py autonomous_store.py demo_auth.py hosted_agent.py investigation.py laya_decisions.py openbot_bridge.py operations.py orchestration.py payments.py specialists.py ./
 COPY web/index.html web/ui.js web/ui.css web/
 COPY web/react-bits/LICENSE.md ./REACT-BITS-LICENSE.md

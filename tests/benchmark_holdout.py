@@ -107,7 +107,9 @@ def seed(store, example):
         _, lease = store.claim_run("screening")
         assert store.publish_turn(transfer, lease, PaymentOrchestrator.system_turn(
             "screen", "clear", "Synthetic settled payment supplied as historical context."))
-        occurred = now - (len(example.recent) - index) * 61
+        # Keep every recent payment inside ten minutes, even in high-velocity fixtures.
+        interval = min(61, 540 / len(example.recent))
+        occurred = now - (len(example.recent) - index) * interval
         with store.transaction() as db:
             db.execute("UPDATE transfers SET created_at=?, resolved_at=? WHERE id=?", (occurred, occurred, transfer))
 

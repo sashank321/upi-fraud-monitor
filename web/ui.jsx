@@ -797,6 +797,33 @@ function AmountComparison({ detail, flagged }) {
   </section>;
 }
 
+function ScreeningRisk({ risk }) {
+  if (!risk) return null;
+  const reason = {
+    amount: "The amount is outside the model’s training range.",
+    history: "There is too little payment history to estimate risk.",
+    unfamiliar: "Too few training cases had similar payment activity. The usual payment checks still apply.",
+    safety: "A sender safety report takes precedence.",
+    abstained: "Laya abstained from scoring this payment.",
+    model: "No matching risk model is available.",
+  }[risk.unavailable];
+  if (risk.target !== "synthetic_risk" || !Number.isFinite(risk.probability)) {
+    return risk.unavailable ? <p className="comparison-footnote">Risk estimate unavailable. {reason || "Payment evidence is incomplete."}</p> : null;
+  }
+  const percent = risk.probability * 100;
+  const label = percent < 1 ? "<1%" : percent > 99 ? ">99%" : Math.round(percent) + "%";
+  return <section className="decision-summary screening-risk" aria-label="Synthetic risk estimate">
+    <div className="comparison-heading"><strong>Simulated risk estimate</strong><span className="shadow-marker">Advisory</span></div>
+    <div className="risk-score"><strong>{label}</strong><span>Estimated chance of a risky label in this simulation</span></div>
+    <small>Based on payment history and recipient activity. This score cannot release or hold funds.</small>
+    <details><summary>How to read this score</summary>
+      <p>The training data contains many deliberately risky examples. This percentage applies to the simulation only. Laya’s choice confidence describes how strongly it prefers an action.</p>
+      {risk.version?.startsWith("synthetic-risk-v2-") && <p>The estimate uses payment activity independently of Laya’s confidence. During a busy session it compares average payment size before and after including this transfer. It appears only when at least five training cases have similar activity.</p>}
+      <code>{risk.version}</code>
+    </details>
+  </section>;
+}
+
 function CaseEvidence({ detail }) {
   if (!detail) return null;
   const screen = detail.turns.find((turn) => turn.stage === "screen");
@@ -807,6 +834,7 @@ function CaseEvidence({ detail }) {
   const priorWindows = traffic?.same_half_hour_previous_7_days;
   const reasons = screen?.assessment?.risk_reasons || [];
   return <div className="case-evidence">
+    <ScreeningRisk risk={screen?.assessment?.risk} />
     {priorWindows && <div className="decision-summary">
       <strong>Recipient traffic at the same time of day</strong>
       <p>{traffic.distinct_senders_30m} distinct senders in the last 30 minutes, out of {traffic.distinct_senders} in 24 hours.</p>

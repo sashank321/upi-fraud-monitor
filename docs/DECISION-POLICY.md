@@ -9,7 +9,7 @@ The simulator uses the pinned Laya checkpoint with a versioned decision policy, 
 - For a burst, count the current payment and destination once. Five or more payments to at least three destinations within ten minutes trigger a warning when spending reaches both ₹2,000 and six times the sender median. This rule requires three historical payments. The existing adjustment removes a single dominant payment from the volume comparison.
 - For repeated payments to an established recipient, an additional check covers three or more payments within ten minutes that all exceed the recipient median, average at least 1.5 times that median and sum to at least ₹1,500. The existing amount and frequency checks remain active.
 
-All cutoffs are simulator heuristics. Earlier settled history and recent activity stay separate. Only held or settled transactions count toward current sender activity.
+All cutoffs are simulator heuristics. Earlier settled history and recent activity stay separate. The ten-minute activity window counts held payments by creation time and settled payments by settlement time. A delayed release therefore stays visible for ten minutes from credit. At exactly ten minutes a normal settled payment moves into earlier history and leaves recent activity. The separate small-payment budget still uses submission time.
 
 ## Why a merchant rush needs context
 

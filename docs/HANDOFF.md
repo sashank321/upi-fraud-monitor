@@ -92,6 +92,8 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 ## Supporting documents
 
+- [Trained risk score, evaluation and limitations](RISK-SCORING.md)
+
 - [Payment architecture, usage scenarios and trade-offs](PAYMENT-FLOW.md)
 - [Decision policy and paired evaluation](DECISION-POLICY.md)
 - [Earlier benchmark and its methodology](PAYMENT-BENCHMARK.md)

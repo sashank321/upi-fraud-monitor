@@ -11,6 +11,10 @@
 !hosted_agent.py
 !investigation.py
 !laya_decisions.py
+!risk_scoring.py
+!models/
+models/*
+!models/screen-risk.json
 !openbot_bridge.py
 !operations.py
 !payments.py

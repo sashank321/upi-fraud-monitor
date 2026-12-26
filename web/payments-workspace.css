@@ -152,6 +152,11 @@ body:has(.sender-workspace, .bank-workspace) { background: #eef2ed; }
 .evidence-bar-flag .evidence-bar-track i { background: #a76b29; }
 .bank-workspace .case-evidence { margin: 0; display: grid; gap: 8px; }
 .bank-workspace .case-evidence > * { margin: 0; }
+.screening-risk .risk-score { display: flex; align-items: center; gap: 14px; margin: 8px 0; }
+.screening-risk .risk-score strong { font-size: 1.8rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.screening-risk .risk-score span { font-size: .86rem; line-height: 1.4; }
+.screening-risk details { margin-top: 9px; font-size: .8rem; overflow-wrap: anywhere; }
+.screening-risk summary { cursor: pointer; font-weight: 600; }
 .bank-workspace .case-evidence :is(.decision-summary, .posting-details) { background: var(--work-wash); }
 .bank-workspace .review-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); border-color: var(--work-line); margin-top: 6px; }
 .bank-workspace .review-flow li { border-color: var(--work-line); background: #f5f7f2; }

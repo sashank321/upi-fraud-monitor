@@ -17,6 +17,38 @@ class SmallPaymentTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.store = AutonomousStore(Path(temporary.name) / "payments.sqlite3", max_pending=1)
 
+    def test_recent_activity_and_baseline_do_not_overlap_at_ten_minutes(self):
+        with self.store.connection() as db:
+            def history(at):
+                return self.store.collect_evidence(db, "canteen", 45000, at, legacy_signals=False)["sender_history"]
+
+            now = time.time()
+            baseline = history(now)["prior_payments"]
+            with patch("autonomous_store.time.time", return_value=now):
+                ref, _ = self.store.transfer("canteen", 12345, "clock")
+            for elapsed, recent in ((599.999, 1), (600, 0), (600.001, 0)):
+                with self.subTest(elapsed=elapsed):
+                    h = history(now + elapsed)
+                    self.assertEqual(h["prior_payments"], baseline + 1 - recent)
+                    self.assertEqual(h["recent_payments_10m"], recent)
+                    self.assertEqual(h["recent_amount_to_recipient_paise_10m"], 12345 * recent)
+            self.assertEqual(self.store.dialogue(ref)["status"], "settled")
+
+    def test_delayed_credit_stays_visible_until_it_enters_history(self):
+        now = time.time()
+        with patch("autonomous_store.time.time", return_value=now):
+            ref, _ = self.store.transfer("canteen", 35000, "delayed")
+            _, lease = self.store.claim_run("screening")
+        with patch("autonomous_store.time.time", return_value=now + 90):
+            self.assertTrue(self.store.publish_turn(ref, lease, {
+                "agent": "system", "model": None, "audience": "Test", "stage": "screen",
+                "decision": "clear", "summary": "Delayed confirmation."}))
+        with self.store.connection() as db:
+            for elapsed, recent in ((601, 1), (689.999, 1), (690, 0)):
+                h = self.store.collect_evidence(db, "canteen", 45000, now + elapsed, legacy_signals=False)
+                self.assertEqual(h["sender_history"]["recent_amount_paise_10m"], 35000 * recent)
+        self.assertTrue(ledger_status(self.store.path)["balanced"])
+
     def test_exact_boundary_and_queue_independence(self):
         boundary, _ = self.store.transfer("canteen", 25000, "boundary")
         for payee, amount, key in [("rent", 1000, "first-payment"), ("canteen", 24999, "under-boundary")]:
