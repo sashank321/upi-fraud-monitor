@@ -29,7 +29,7 @@ PROVIDER_URLS = {
 }
 SPECIALISTS = {
     "signal-analyst": Specialist(
-        "Signal Analyst", "nvidia/nemotron-3-ultra-550b-a55b",
+        "Signal Analyst", "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "Compare the payment with sender and recipient history. Explain the strongest signal and its limits.",
         ("reasons", "risk", "sender_history", "recipient_activity"),
     ),
@@ -39,7 +39,7 @@ SPECIALISTS = {
         ("reasons", "investigation_status", "investigation_tools"),
     ),
     "ledger-reviewer": Specialist(
-        "Ledger Reviewer", "nvidia/nemotron-3.5-bolt-e4b",
+        "Ledger Reviewer", LIGHTNING,
         "Explain the entries in order, including the effect on reserved funds and whether a receiver credit posted. "
         "Use the provided net total. Report any discrepancy without suggesting a ledger edit.",
         ("journal", "net_postings_paise"),
