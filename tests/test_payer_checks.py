@@ -1,0 +1,164 @@
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import time
+import unittest
+from unittest.mock import patch
+
+from app import Handler
+from autonomous_store import COOLING_SECONDS, AutonomousStore
+from demo_auth import DemoAuth
+from operations import ledger_status
+from orchestration import PaymentOrchestrator
+from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE
+from payments import PaymentError
+from types import SimpleNamespace
+
+SURE = {"own_choice": True}
+
+
+class PayerCheckTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = AutonomousStore(Path(folder.name) / "checks.sqlite3")
+        self.worker = PaymentOrchestrator(self.store, None, SimpleNamespace(models={}), None)
+
+    def pay(self, payee, amount, key="key", answers=None, **options):
+        reference, _ = self.store.transfer(payee, amount, key, answers=answers or {}, **options)
+        self.worker.run_next("screening")
+        return reference
+
+    def asked(self, *args, **options):
+        with self.assertRaises(ConfirmationNeeded) as caught:
+            self.pay(*args, **options)
+        self.assertEqual(caught.exception.status, 428)
+        self.assertEqual(self.store.view("sender")["account"], {**self.store.view("sender")["account"], "available": 10000000, "reserved": 0})
+        return caught.exception.details["needs"], [fact["code"] for fact in caught.exception.details["facts"]]
+
+    def test_ordinary_payments_are_never_interrupted(self):
+        for key, payee, amount in (("tea", "canteen", 4000), ("lunch", "canteen", 45000), ("first", "rent", 90000)):
+            with self.subTest(key=key):
+                self.assertEqual(self.store.dialogue(self.pay(payee, amount, key))["status"], "settled")
+
+    def test_payer_is_told_why_and_asked_before_money_moves(self):
+        self.assertEqual(self.asked("canteen", 1000000), (["own_choice"], ["large"]))
+        self.assertEqual(self.asked("rent", 250000), (["own_choice"], ["large", "first_payment"]))
+        self.assertEqual(self.asked("rent", 4000, scenario="reported_account"), (["own_choice"], ["reported", "new_account", "first_payment"]))
+        self.assertEqual(self.asked("canteen", 4000, scenario="new_device"), (["password"], ["new_device"]))
+        self.assertEqual(self.asked("canteen", 400000, scenario="new_device"), (["password", "own_choice"], ["new_device", "large"]))
+        for answer in ({"own_choice": False}, {"own_choice": "yes"}, {"own_choice": 1}, {"other": True}):
+            with self.subTest(answer=answer):
+                self.asked("canteen", 1000000, answers=answer)
+
+    def test_confirmed_unusual_payment_is_credited_without_reviewers(self):
+        reference = self.pay("canteen", 1000000, answers=SURE)
+        case = self.store.dialogue(reference)
+        self.assertEqual((case["status"], len(case["turns"])), ("settled", 1))
+        self.assertIn("own choice", case["turns"][0]["summary"])
+
+    def test_large_unusual_payment_waits_and_can_be_stopped(self):
+        for action in ("wait", "cancel", "report"):
+            with self.subTest(action=action):
+                self.store = AutonomousStore(self.store.path.with_name(action + ".sqlite3"))
+                self.worker.store = self.store
+                reference = self.pay("canteen", 4500000, answers=SURE)
+                case = self.store.dialogue(reference)
+                self.assertEqual((case["status"], case["cooling_off"]), ("held", True))
+                self.assertAlmostEqual(case["release_after"], time.time() + COOLING_SECONDS, delta=3)
+                self.store.expire()
+                self.assertEqual(self.store.receiver_receipt(reference, "canteen")["credit_status"], "pending")
+                self.assertIsNone(self.store.claim_run())
+                if action == "cancel":
+                    self.store.cancel_pending(reference, "sender")
+                elif action == "report":
+                    self.store.report_concern("canteen", ["impersonation_pressure"], "report")
+                with patch("autonomous_store.time.time", return_value=time.time() + COOLING_SECONDS + 1):
+                    self.store.expire()
+                    self.store.expire()
+                self.assertEqual(self.store.receiver_receipt(reference, "canteen")["credit_status"], "credited" if action == "wait" else "not_credited")
+                state = ledger_status(self.store.path)
+                self.assertTrue(state["balanced"] and not state["reserved_paise"])
+
+    def test_waiting_payments_do_not_block_other_people(self):
+        for number in range(3):
+            self.pay("canteen", 3000000, f"large-{number}", answers=SURE)
+        self.store.max_pending = 1
+        self.assertEqual(self.store.dialogue(self.pay("rent", 45000, "small"))["status"], "settled")
+
+    def test_confirmation_does_not_clear_a_reported_or_new_account(self):
+        reference = self.pay("rent", 45000, answers=SURE, scenario="reported_account")
+        self.assertEqual(self.store.dialogue(reference)["status"], "held")
+
+    def test_new_phone_is_limited_not_refused(self):
+        first = self.pay("canteen", 40000, "a", scenario="new_device", device_confirmed=True)
+        self.assertEqual(self.store.dialogue(first)["status"], "settled")
+        with self.assertRaisesRegex(PaymentError, "still send ₹4,600. Use your usual phone"):
+            self.pay("canteen", 470000, "b", answers=SURE, scenario="new_device", device_confirmed=True)
+        self.pay("canteen", 460000, "c", answers=SURE, scenario="new_device", device_confirmed=True)
+        with self.assertRaisesRegex(PaymentError, "still send ₹0"):
+            self.pay("canteen", 100, "d", scenario="new_device", device_confirmed=True)
+        self.assertEqual(self.store.dialogue(self.pay("canteen", 4000, "usual phone", answers=SURE))["status"], "settled")
+        with patch("payments.time.time", return_value=time.time() + 86500):
+            self.store.transfer("canteen", 40000, "next day", scenario="new_device", answers={}, device_confirmed=True)
+
+    def test_simultaneous_payments_cannot_exceed_the_new_phone_limit(self):
+        def pay(number):
+            try:
+                self.store.transfer("canteen", 100000, f"race-{number}", scenario="new_device", answers=SURE, device_confirmed=True)
+                return 100000
+            except PaymentError:
+                return 0
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(sum(pool.map(pay, range(8))), NEW_DEVICE_LIMIT_PAISE)
+
+    def test_repeat_of_a_confirmed_request_returns_the_same_payment(self):
+        reference = self.pay("canteen", 1000000, answers=SURE)
+        self.assertEqual(self.store.transfer("canteen", 1000000, "key", answers={}), (reference, False))
+
+    def test_a_scam_report_beats_every_confirmation(self):
+        self.store.report_concern("canteen", ["remote_access"], "report")
+        reference, _ = self.store.transfer("canteen", 1000000, "key", answers=SURE)
+        self.assertEqual(self.store.dialogue(reference)["status"], "cancelled")
+
+    def test_browser_requests_must_answer_and_use_the_real_password(self):
+        signins = self.store.path.with_suffix(".signins.json")
+        auth = DemoAuth(self.store, signins)
+        passwords = json.loads(signins.read_text())
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, store=self.store, auth=auth, model=None, public_url=None, openbot_url=None))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Thread(target=server.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        token, _ = auth.sign_in("sender", passwords["sender"], None)
+
+        def send(key, amount, scenario="usual", **extra):
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                connection.request("POST", "/api/transfers", json.dumps({"payee": "canteen", "amount": amount, "scenario": scenario, **extra}),
+                                   {"Content-Type": "application/json", "Origin": origin, "Cookie": auth.cookie(token), "Idempotency-Key": key})
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+
+        with patch.object(Handler, "log_message"):
+            status, body = send("a", 1000000)
+            self.assertEqual((status, body["needs"], body["facts"][0]["code"]), (428, ["own_choice"], "large"))
+            self.assertEqual(send("a", 1000000, answers=SURE)[0], 201)
+            self.assertEqual(send("b", 4000, "new_device")[1]["needs"], ["password"])
+            self.assertEqual(send("b", 4000, "new_device", answers={"password": "wrong-password"})[0], 401)
+            self.assertEqual(send("b", 4000, "new_device", answers={"device_confirmed": True})[0], 428)
+            self.assertEqual(send("b", 4000, "new_device", answers={"password": passwords["sender"]})[0], 201)
+            for answers in ("yes", [], None, 5):
+                self.assertEqual(send("c", 4000, answers=answers)[0], 400)
+        self.assertNotIn(passwords["sender"].encode(), self.store.path.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

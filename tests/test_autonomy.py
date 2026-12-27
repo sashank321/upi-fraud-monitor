@@ -84,9 +84,9 @@ class AutonomyTest(unittest.TestCase):
         orchestrator.run_next("deliberating")
 
     def test_panel_responds_in_order_and_settles_only_once(self):
-        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request", scenario="reported_account")
         self.assertEqual(self.store.investigation_case(transfer_id)["status"], "screening")
-        self.assertEqual(self.store.transfer("canteen", 45000, "request"), (transfer_id, False))
+        self.assertEqual(self.store.transfer("canteen", 45000, "request", scenario="reported_account"), (transfer_id, False))
         with self.assertRaises(PaymentError):
             self.store.resolve(transfer_id, "release", "bypass", True)
         orchestrator = self.orchestrator("settle")
@@ -172,7 +172,7 @@ class AutonomyTest(unittest.TestCase):
 
     def test_routine_payment_settles_while_both_review_workers_are_busy(self):
         orchestrator = self.orchestrator("reverse")
-        held = [self.store.transfer(payee, 45000, payee)[0]
+        held = [self.store.transfer(payee, 45000, payee, scenario="reported_account")[0]
                 for payee in ("rent", "new-recipient")]
         for _ in held:
             orchestrator.run_next("screening")
@@ -204,25 +204,8 @@ class AutonomyTest(unittest.TestCase):
         self.assertTrue(all(self.store.dialogue(case)["status"] == "cancelled" for case in held))
         self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
 
-    def test_truncated_model_response_refunds_the_reservation(self):
-        transfer, _ = self.store.transfer("canteen", 3725, "truncated")
-        orchestrator = self.orchestrator("reverse")
-        self.laya.results["screen"] = IncompleteRead(b'{"answer":', 30)
-        orchestrator.run_next("screening")
-        self.assertEqual(self.store.dialogue(transfer)["status"], "cancelled")
-        self.assertEqual(self.store.receiver_receipt(transfer, "canteen")["credit_status"], "not_credited")
-        self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
-
-    def test_malformed_probability_returns_reservation_promptly(self):
-        transfer, _ = self.store.transfer("canteen", 3725, "invalid-probability")
-        orchestrator = self.orchestrator("reverse", screen="clear")
-        self.laya.results["screen"]["answer"]["probabilities"]["clear"] = 10 ** 500
-        orchestrator.run_next("screening")
-        self.assertEqual(self.store.dialogue(transfer)["status"], "cancelled")
-        self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
-
     def test_cancellation_fences_in_flight_peer_reviews(self):
-        transfer, _ = self.store.transfer("canteen", 45000, "peer-cancellation")
+        transfer, _ = self.store.transfer("canteen", 45000, "peer-cancellation", scenario="reported_account")
         orchestrator = self.orchestrator("settle")
         orchestrator.run_next("screening")
         started = Barrier(len(SPECIALIST_GROUP) + 1)
@@ -471,7 +454,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(self.store.view("receiver", "rent")["account"]["available"], 0)
 
     def test_final_laya_choice_is_advisory(self):
-        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
+        transfer_id, _ = self.store.transfer("canteen", 45000, "request", scenario="reported_account")
         orchestrator = self.orchestrator("settle", screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=0.51)
         self.laya.results["final"] = checkpoint_response("final", "reverse", probability=0.61)
@@ -500,13 +483,16 @@ class AutonomyTest(unittest.TestCase):
                 if status == "settled":
                     self.assertIn("cleared this warning: Amount far exceeds the usual payment", case["turns"][-1]["summary"])
 
-    def test_final_laya_outage_returns_funds(self):
-        transfer_id, _ = self.store.transfer("canteen", 45000, "request")
-        orchestrator = self.orchestrator("settle")
-        self.laya.results["final"] = TimeoutError("Laya service did not answer")
-        self.process_payment(orchestrator)
-        self.assertEqual(self.store.dialogue(transfer_id)["status"], "cancelled")
-        self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
+    def test_final_laya_outage_leaves_the_panel_decision_standing(self):
+        for coordinator, status in (("settle", "settled"), ("reverse", "cancelled")):
+            with self.subTest(coordinator=coordinator):
+                transfer_id, _ = self.store.transfer("canteen", 45000, coordinator, scenario="reported_account")
+                orchestrator = self.orchestrator("settle")
+                orchestrator.providers[COORDINATOR].reply = lambda choices, vote=coordinator: vote
+                self.laya.results["final"] = TimeoutError("Laya service did not answer")
+                self.process_payment(orchestrator)
+                self.assertEqual(self.store.dialogue(transfer_id)["status"], status)
+                self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
 
     def test_release_block_checks_every_condition(self):
         transfer_id, _ = self.store.transfer("canteen", 45000, "request")
@@ -545,26 +531,38 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(len(case["turns"]), len(REVIEW_ORDER) + 2)
         self.assertEqual(self.store.view("receiver", "canteen")["account"]["available"], 0)
 
-    def test_unavailable_or_invalid_laya_decision_cannot_release_funds(self):
-        orchestrator = self.orchestrator("settle", screen="clear")
+    def test_laya_outage_keeps_the_rules_without_stopping_honest_payments(self):
         for index, failure in enumerate((
-            TimeoutError("Laya service did not answer"),
+            TimeoutError("Laya service did not answer"), IncompleteRead(b'{"answer":', 30),
             dict(checkpoint_response("screen", "clear"), revision="wrong"),
             dict(checkpoint_response("screen", "clear"), usage={"truncated": True}),
+            {**checkpoint_response("screen", "clear"), "answer": {"choice": "clear", "probabilities": {"clear": 10 ** 500, "hold": 0}}},
         )):
-            with self.subTest(failure=failure):
-                transfer_id, _ = self.store.transfer("canteen", 45000, f"request-{index}")
+            with self.subTest(failure=str(failure)[:40]):
+                store = AutonomousStore(self.store.path.with_name(f"outage-{index}.sqlite3"), held_release_seconds=0, model_screen_min_paise=0)
+                orchestrator = self.orchestrator("settle", screen="clear")
+                orchestrator.store = store
                 self.laya.results["screen"] = failure
-                self.process_payment(orchestrator)
-                case = self.store.dialogue(transfer_id)
-                self.assertEqual(case["status"], "cancelled")
-                self.assertEqual([(turn["agent"], turn["model"]) for turn in case["turns"]], [("system", None)])
-                self.assertEqual(self.store.view("sender")["account"]["available"], 10000000)
-                self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
-                self.assertEqual(self.store.view("receiver", "canteen")["account"]["available"], 0)
+                routine, _ = store.transfer("canteen", 45000, "routine")
+                orchestrator.run_next("screening")
+                case = store.dialogue(routine)
+                self.assertEqual((case["status"], case["turns"][0]["agent"]), ("settled", "system"))
+                for key, amount, scenario in (("reported", 45000, "reported_account"), ("unusual", 4500000, "usual")):
+                    risky, _ = store.transfer("canteen", amount, key, scenario=scenario)
+                    orchestrator.run_next("screening")
+                    self.assertEqual(store.dialogue(risky)["status"], "held")
+
+    def test_laya_doubt_alone_does_not_hold_a_payment(self):
+        reference, _ = self.store.transfer("canteen", 45000, "doubt")
+        orchestrator = self.orchestrator("settle", screen="hold")
+        orchestrator.run_next("screening")
+        case = self.store.dialogue(reference)
+        self.assertEqual((case["status"], case["turns"][0]["assessment"]["raw_choice"]), ("settled", "hold"))
+        self.assertIn("No recorded fact supports holding", case["turns"][0]["summary"])
+        self.assertTrue(all(not provider.inputs for provider in orchestrator.providers.values()))
 
     def test_two_specialist_objections_stop_the_review_early(self):
-        transfer_id, _ = self.store.transfer("canteen", 45000, "two-objections")
+        transfer_id, _ = self.store.transfer("canteen", 45000, "two-objections", scenario="reported_account")
         orchestrator = self.orchestrator("settle")
         for agent in SPECIALIST_GROUP[1:]:
             orchestrator.providers[agent].reply = lambda choices: "reverse"
@@ -578,7 +576,7 @@ class AutonomyTest(unittest.TestCase):
     def test_coordinator_can_release_over_one_objection_but_not_the_reverse(self):
         for coordinator, status in (("settle", "settled"), ("reverse", "cancelled")):
             with self.subTest(coordinator=coordinator):
-                transfer_id, _ = self.store.transfer("canteen", 45000, coordinator)
+                transfer_id, _ = self.store.transfer("canteen", 45000, coordinator, scenario="reported_account")
                 orchestrator = self.orchestrator("settle")
                 if coordinator == "settle":
                     orchestrator.providers[SPECIALIST_GROUP[0]].reply = lambda choices: "reverse"
@@ -624,7 +622,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertFalse(self.store.dialogue(retry)["context"]["device"]["recognised"])
 
     def test_warnings_alone_do_not_count_as_release_evidence(self):
-        transfer, _ = self.store.transfer("canteen", 45000, "warnings-only")
+        transfer, _ = self.store.transfer("canteen", 45000, "warnings-only", scenario="reported_account")
         orchestrator = self.orchestrator("settle")
         orchestrator.providers[COORDINATOR].evidence = ["screening_risk_reasons"]
         self.process_payment(orchestrator)
@@ -634,7 +632,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual((review["decision"], review["assessment"]["raw_choice"]), ("uncertain", "settle"))
 
     def test_unknown_citations_are_rejected(self):
-        transfer, _ = self.store.transfer("canteen", 45000, "unknown-citation")
+        transfer, _ = self.store.transfer("canteen", 45000, "unknown-citation", scenario="reported_account")
         orchestrator = self.orchestrator("settle")
         orchestrator.providers[COORDINATOR].evidence = ["bank_confirmation"]
         self.process_payment(orchestrator)
@@ -643,7 +641,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(case["turns"][-2]["decision"], "unavailable")
 
     def test_outage_does_not_contact_remaining_reviewers_or_settle_on_retry(self):
-        transfer, _ = self.store.transfer("canteen", 45000, "outage")
+        transfer, _ = self.store.transfer("canteen", 45000, "outage", scenario="reported_account")
         worker = self.orchestrator("settle")
         # The coordinator model is also the backup, so both must fail for an outage.
         for agent in (SPECIALIST_GROUP[0], COORDINATOR):

@@ -188,6 +188,8 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                     sender = "Previous decision agent"
                 elif turn["agent"] == "system":
                     sender = "Ledger protection"
+                elif turn["agent"] == "waiting-period":
+                    sender = "Waiting period"
                 elif turn["agent"] == "sender":
                     sender = "Sender cancellation" if turn["decision"] == "reverse" else "Sender confirmation"
                 elif turn["agent"] in {"laya", COORDINATOR, *SPECIALISTS}:

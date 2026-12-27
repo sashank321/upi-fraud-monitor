@@ -349,6 +349,8 @@ class Store:
         item["return_reason"] = "safety" if item["safety_review"] and item["status"] == "cancelled" else evidence.get("return_reason")
         item["hold_reasons"] = evidence.get("hold_reasons", [])
         item["risk"] = evidence.get("risk")
+        item["facts"] = evidence.get("facts", [])
+        item["cooling_off"] = bool(evidence.get("cooling_off"))
         item.pop("request_key")
         item["report"] = json.loads(item["report"]) if item["report"] else None
         if item.get("phase") == "screening" and item["status"] == "held":
@@ -451,7 +453,8 @@ class Store:
         if recipient_daily is not None and to_recipient + amount > recipient_daily:
             raise PaymentError("This payment would exceed your daily limit for this recipient.", 409)
 
-    def transfer(self, payee, amount, request_key, *, safety_signals=None, scenario="usual", scan=None):
+    def transfer(self, payee, amount, request_key, *, safety_signals=None, scenario="usual", scan=None,
+                 answers=None, device_confirmed=False):
         if not isinstance(scenario, str) or scenario not in CONTEXT_SCENARIOS:
             raise PaymentError("Choose a listed simulated situation.")
         if not isinstance(payee, str) or payee == PAYER:
@@ -480,7 +483,8 @@ class Store:
             self.check_debit_controls(db, payee, amount, now)
             if getattr(self, "autonomous", False):
                 return self.queue_transfer(db, payee, amount, request_key, now, safety_signals=safety_signals,
-                                           scenario=scenario, scan=scan), True
+                                           scenario=scenario, scan=scan, answers=answers,
+                                           device_confirmed=device_confirmed), True
             if safety_signals or self.has_recent_safety_report(db, payee, now):
                 raise PaymentError("Stop and verify this payment request with the organisation independently.", 409)
             evidence = self.collect_evidence(db, payee, amount, now)
@@ -587,7 +591,7 @@ class Store:
                 return None
             case = self.serialize(row)
             evidence = json.loads(row["evidence"])
-            for name in ("sender_history", "recipient_activity", "verification_reasons", "context"):
+            for name in ("sender_history", "recipient_activity", "verification_reasons", "context", "sender_check"):
                 case[name] = evidence.get(name)
             if include_journal:
                 case["journal"] = [dict(posting) for posting in db.execute(
@@ -728,7 +732,7 @@ class Store:
         details = ("id", "recipient", "payee", "amount", "status", "created_at", "resolved_at", "expires_at",
                    "phase", "considered_hold")
         if role == "sender":
-            details += ("retry_of", "retry_id", "safety_review", "hold_reasons", "cancelled_by", "release_after", "return_reason")
+            details += ("retry_of", "retry_id", "safety_review", "hold_reasons", "cancelled_by", "release_after", "return_reason", "facts", "cooling_off")
             payer = next(account for account in state["accounts"] if account["id"] == PAYER)
             return {"account": payer, "recipients": recipients,
                     "transfers": [{key: row[key] for key in details} for row in state["transfers"]]}

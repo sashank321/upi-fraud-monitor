@@ -93,6 +93,7 @@ def outcomes(row):
             "rules + evidence points": points < 2,
             "AI panel, warnings always return": panel and not row["warnings"],
             "AI panel, may clear warnings": panel,
+            "current: ask payer, panel on concerns": panel if row["concerns"] else True,
             "AI panel, clears up to the limit": panel and not (row["warnings"] and row["amount"] > CLEARABLE_WARNING_PAISE)}
 
 
@@ -119,6 +120,8 @@ def report(output):
           "identical six votes", sum(len({v == "settle" for v in r["votes"].values()}) == 1 for r in panels),
           "median seconds", sorted(r["seconds"] for r in panels)[len(panels)//2])
     same = [sum((r["votes"][a] == "settle") == (r["votes"][b] == "settle") for r in panels) / len(panels) for a, b in combinations(REVIEW_ORDER, 2)]
+    skipped = [r for r in panels if not r["concerns"]]
+    print(f"Without a concern, reviewers released {sum(outcomes(r)['AI panel, may clear warnings'] for r in skipped)} of {len(skipped)}. The current flow no longer waits for them.")
     print("pair agreement mean", round(sum(same) / len(same), 2), "min", round(min(same), 2))
     for agent in REVIEW_ORDER:
         c = Counter(("risky" if r["risk"] else "ordinary") + " " + r["votes"][agent] for r in panels)

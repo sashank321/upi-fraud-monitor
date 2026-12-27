@@ -12,7 +12,7 @@ MIN_DAYS = 10          # Below this the shop is still being learned.
 MIN_EXPECTED = 6       # Fewer usual payments than this cannot be told apart from an ordinary slow spell.
 MAX_CHANCE = .002      # Chance of so few payments in ordinary trading.
 MAX_SHARE = .15        # And at most this share of the usual number. Tuned on simulated shops to keep false alarms rare.
-WINDOW_HOURS = (3, 6)  # A short window finds a swap during the day. A longer one helps smaller shops.
+WINDOW_HOURS = (3, 6, 12, 24, 48)  # Short windows find a swap the same day. Long ones protect small shops.
 
 
 def india_day(when):
@@ -43,14 +43,14 @@ def quiet_shop(credits, now):
 
         counts = {day: received(now - day * 86400) for day in days}
         same_weekday = [counts[day] for day in days if day % 7 == 0]
-        # A weekly closing day has empty windows on the same weekday, so it stays silent.
-        if len(same_weekday) >= 2 and sorted(same_weekday)[len(same_weekday) // 2] < MIN_EXPECTED / 2:
-            continue
         open_days = sorted(count for count in counts.values() if count)
         if len(open_days) < MIN_DAYS * .6:
             continue
         # A cautious estimate: the lower quarter of open days, not the average.
         expected = open_days[len(open_days) // 4]
+        # A weekly closing day, and the morning after it, are quiet on the same weekday every week.
+        if len(same_weekday) >= 2:
+            expected = min(expected, sorted(same_weekday)[(len(same_weekday) - 1) // 2])
         actual = received(now)
         if expected >= MIN_EXPECTED and actual <= MAX_SHARE * expected and at_most(actual, expected) <= MAX_CHANCE:
             usual = open_days[len(open_days) // 2]

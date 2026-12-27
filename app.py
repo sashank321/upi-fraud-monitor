@@ -1,5 +1,7 @@
 import argparse
-from functools import partial
+from functools import lru_cache, partial
+import gzip
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 import json
@@ -29,6 +31,19 @@ ASSETS = {
     "/ui.css": ("ui.css", "text/css; charset=utf-8"),
     "/ui.js": ("ui.js", "text/javascript; charset=utf-8"),
 }
+
+
+@lru_cache(maxsize=16)
+def pack(path, modified):
+    body = path.read_bytes()
+    return body, gzip.compress(body, 9, mtime=0), f'"{sha256(body).hexdigest()[:20]}"'
+
+
+def asset(filename):
+    path = ROOT / "web" / filename
+    return pack(path, path.stat().st_mtime_ns)
+
+
 VIEWS = {"/login", "/sender", "/receiver", "/bank", "/guide"}
 PRIVATE_VIEWS = {"/sender", "/receiver", "/bank"}
 
@@ -72,11 +87,22 @@ class Handler(BaseHTTPRequestHandler):
         self.pilot = auth.pilot
         super().__init__(*args, **kwargs)
 
+    def send_asset(self, filename, content_type):
+        """Compress once and let browsers reuse an unchanged file. This matters most on slow village connections."""
+        body, packed, tag = asset(filename)
+        headers = {"ETag": tag, "Vary": "Accept-Encoding", "Cache_Control": "no-cache"}
+        if self.headers.get("If-None-Match") == tag:
+            self.send_data(304, b"", content_type, **headers)
+        elif "gzip" in self.headers.get("Accept-Encoding", ""):
+            self.send_data(200, packed, content_type, Content_Encoding="gzip", **headers)
+        else:
+            self.send_data(200, body, content_type, **headers)
+
     def send_data(self, status, body, content_type, **headers):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", headers.pop("Cache_Control", "no-store"))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
@@ -221,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_data(303, b"", "text/plain", Location=destination)
             elif url.path in ASSETS or url.path in VIEWS:
                 filename, content_type = ASSETS["/" if url.path in VIEWS else url.path]
-                self.send_data(200, (ROOT / "web" / filename).read_bytes(), content_type)
+                self.send_asset(filename, content_type)
             else:
                 self.send_json(404, {"error": "Page not found."})
         except PaymentError as error:
@@ -231,8 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(503, {"error": "The demo database is temporarily unavailable."})
 
     def send_page(self):
-        filename, content_type = ASSETS["/"]
-        self.send_data(200, (ROOT / "web" / filename).read_bytes(), content_type)
+        self.send_asset(*ASSETS["/"])
 
     def read_payload(self):
         if self.headers.get_content_type() != "application/json":
@@ -300,14 +325,21 @@ class Handler(BaseHTTPRequestHandler):
                     raise PaymentError("Send exactly one Idempotency-Key for the report.")
                 self.send_json(200, self.store.report_concern(data.get("payee"), data.get("safety_signals"), keys[0]))
             elif self.path == "/api/transfers":
-                self.identity("sender")
+                sender = self.identity("sender")
                 keys = self.headers.get_all("Idempotency-Key", [])
                 if len(keys) != 1:
                     raise PaymentError("Send exactly one Idempotency-Key for the payment.")
                 if self.pilot and data.get("scenario", "usual") != "usual":
                     raise PaymentError("Simulated situations are disabled in pilot mode.", 403)
+                answers = data.get("answers", {})
+                if not isinstance(answers, dict):
+                    raise PaymentError("Send the confirmation answers as an object.")
+                device_confirmed = False
+                if answers.get("password") is not None:
+                    self.auth.check_password("bank" if sender["can_switch"] else sender["username"], answers["password"])
+                    device_confirmed = True
                 transfer_id, created = self.store.transfer(
-                    data.get("payee"), data.get("amount"), keys[0],
+                    data.get("payee"), data.get("amount"), keys[0], answers=answers, device_confirmed=device_confirmed,
                     safety_signals=data.get("safety_signals"), scenario=data.get("scenario", "usual"), scan=data.get("scan"),
                 )
                 self.send_json(201 if created else 200, {"id": transfer_id})
@@ -345,7 +377,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": "Endpoint not found."})
         except PaymentError as error:
             headers = {"Retry_After": "5"} if error.status == 503 else {}
-            self.send_json(error.status, {"error": str(error)}, **headers)
+            self.send_json(error.status, {"error": str(error), **getattr(error, "details", {})}, **headers)
         except sqlite3.Error:
             logging.exception("Payment operation failed")
             self.send_json(503, {"error": "The demo database is temporarily unavailable."})

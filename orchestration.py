@@ -14,7 +14,7 @@ import time
 from urllib.error import HTTPError
 
 from hosted_agent import HostedModel, function_tool, unique_object
-from laya_decisions import recorded_warnings
+from laya_decisions import SCREENING_POLICY, context_concerns, recorded_warnings, screening_context
 from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS
 
 
@@ -27,6 +27,7 @@ REVIEW_ORDER = tuple(agent for group in REVIEW_GROUPS for agent in group)
 SPECIALIST_OBJECTIONS = 2
 # The panel was tested on payments up to this amount. Above it, a rule warning is final.
 CLEARABLE_WARNING_PAISE = 2_000_000
+SCREEN_SECONDS = 5
 REVIEW_GROUP_BY_AGENT = {agent: index for index, group in enumerate(REVIEW_GROUPS) for agent in group}
 ALL_FACTS = ("payment_history", "sender_activity", "recipient_activity", "recipient_account", "device",
              "sender_reported_safety_concerns", "screening_risk_reasons")
@@ -250,6 +251,30 @@ class PaymentOrchestrator:
         return result
 
     @staticmethod
+    def screen(case, turn):
+        """Rules and the payer's own answer decide. Laya's choice is recorded as advice.
+
+        In 149 unseen held payments, reviewers released all 69 without a concern, so those no longer wait for them.
+        """
+        warnings, concerns = screening_context(case)[2], context_concerns(case)
+        assessment = {"screening_policy": SCREENING_POLICY, **turn.get("assessment", {}), "risk_reasons": warnings, "context_concerns": concerns}
+        confirmed = (case.get("sender_check") or {}).get("own_choice")
+        summary = turn["summary"]
+        if case.get("safety_review"):
+            decision = "hold"
+        elif concerns or (warnings and not confirmed):
+            decision = "hold"
+        else:
+            decision = "clear"
+            if warnings:
+                assessment["cooling_off"] = case["amount"] > CLEARABLE_WARNING_PAISE
+                summary += " The sender saw why this payment is unusual and confirmed it was their own choice."
+            elif turn["decision"] == "hold":
+                summary += " No recorded fact supports holding this payment, so it was cleared."
+        return {**turn, "decision": decision, "summary": summary, "assessment": assessment,
+                "audience": PaymentOrchestrator.audience(LAYA, "screen", decision)}
+
+    @staticmethod
     def release_block(case, turns):
         """Return why a held payment must be returned, or None when it may be released."""
         votes = {t["agent"]: t["decision"] for t in turns if t["stage"] == "review"}
@@ -313,7 +338,8 @@ class PaymentOrchestrator:
             finally:
                 self.final_decision_slot.release()
         else:
-            end = self.system_turn("final", "reverse", "Decision capacity was unavailable. The reservation was returned to the sender.")
+            blocked = self.release_block(case, turns)
+            end = self.system_turn("final", "reverse" if blocked else "settle", blocked or "The panel supported release.")
         self.store.publish_turn(transfer_id, token, end)
 
     def review(self, case, evidence, deadline, agent):
@@ -330,7 +356,9 @@ class PaymentOrchestrator:
                 remaining = deadline - time.monotonic()
                 if not self.decision_engine or remaining <= 0:
                     raise ValueError("Laya unavailable")
-                turn = self.decision_engine.decide(stage, case, turns, min(remaining, 12))
+                turn = self.decision_engine.decide(stage, case, turns, min(remaining, SCREEN_SECONDS if stage == "screen" else 12))
+                if stage == "screen":
+                    turn = self.screen(case, turn)
                 if stage == "final":
                     blocked = self.release_block(case, turns)
                     warnings = recorded_warnings(case, turns)
@@ -343,8 +371,13 @@ class PaymentOrchestrator:
                 turn["audience"] = self.audience(agent, stage, turn["decision"])
                 return turn
             except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
+                # Laya only advises. An outage must not stop honest payments, and the same rules still apply.
                 logging.warning("Local Laya decision unavailable (%s)", type(error).__name__)
-                return self.system_turn(stage, "reverse", "The local Laya engine could not validate a decision. The reservation was returned to the sender.")
+                if stage == "screen":
+                    return self.screen(case, self.system_turn(stage, "clear", "Laya was unavailable, so the recorded rules decided."))
+                blocked = self.release_block(case, turns)
+                return self.system_turn(stage, "reverse" if blocked else "settle", "Laya was unavailable, so the release rule decided. "
+                                        + (f"{blocked} The reservation was returned." if blocked else "The panel supported release."))
         if stage != "review":
             return self.system_turn(stage, "reverse", "Laya could not validate a decision. The reservation was returned to the sender.")
         provider = self.providers.get(agent)

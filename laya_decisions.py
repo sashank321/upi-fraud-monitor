@@ -98,7 +98,7 @@ def context_concerns(case):
     context = case.get("context") or {}
     device, account = context.get("device", {}), context.get("recipient_account", {})
     concerns = []
-    if device.get("recognised") is False:
+    if device.get("recognised") is False and not (case.get("sender_check") or {}).get("device_confirmed"):
         concerns.append("The payment came from a device this sender has not used before")
     if account.get("scam_reports_90d", 0):
         concerns.append("Other people recently reported this recipient account")

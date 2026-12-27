@@ -18,6 +18,7 @@ models/*
 !openbot_bridge.py
 !operations.py
 !payments.py
+!payer_checks.py
 !qr_safety.py
 !quiet_shop.py
 !specialists.py

@@ -4,6 +4,7 @@ import json
 import time
 from uuid import uuid4
 
+import payer_checks
 import qr_safety
 from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
 from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
@@ -15,18 +16,20 @@ RUN_LEASE_SECONDS = 150
 HELD_RELEASE_SECONDS = 20
 MODEL_SCREEN_MIN_PAISE = 25000
 SMALL_PAYMENT_WINDOW_SECONDS = 600
+COOLING_SECONDS = 60  # Stands for an hour or more in a real service.
 SMALL_PAYMENT_WINDOW_PAISE = 250000
 
 
 class AutonomousStore(Store):
     autonomous = True
 
-    def __init__(self, path, *, max_pending=8, held_release_seconds=HELD_RELEASE_SECONDS,
+    def __init__(self, path, *, max_pending=8, held_release_seconds=HELD_RELEASE_SECONDS, cooling_seconds=None,
                  model_screen_min_paise=MODEL_SCREEN_MIN_PAISE):
         if type(max_pending) is not int or max_pending < 1:
             raise ValueError("Payment queue capacity must be a positive integer.")
         self.max_pending = max_pending
         self.held_release_seconds = held_release_seconds
+        self.cooling_seconds = COOLING_SECONDS if cooling_seconds is None and held_release_seconds else cooling_seconds or 0
         self.model_screen_min_paise = model_screen_min_paise
         super().__init__(path)
         with self.transaction() as db:
@@ -103,7 +106,8 @@ class AutonomousStore(Store):
                 raise PaymentError("Insufficient available demo balance.", 409)
 
             retry_id = self.queue_transfer(db, payee, amount, uuid4().hex, now, retry=True,
-                                           scenario=json.loads(original["evidence"]).get("scenario", "usual"))
+                                           scenario=json.loads(original["evidence"]).get("scenario", "usual"),
+                                           sender_check=json.loads(original["evidence"]).get("sender_check"))
             db.execute("INSERT INTO transfer_retries(original_id, retry_id, confirmed_by) VALUES (?, ?, ?)",
                        (original_id, retry_id, actor))
             return retry_id, True
@@ -147,7 +151,8 @@ class AutonomousStore(Store):
         ends = (now - day * 86400 for day in range(1, 8))
         return [db.execute(query, (payee, end - 1800, end)).fetchone()[0] for end in ends]
 
-    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False, scenario="usual", scan=None):
+    def queue_transfer(self, db, payee, amount, request_key, now, *, safety_signals=(), retry=False, scenario="usual", scan=None,
+                       answers=None, device_confirmed=False, sender_check=None):
         small = amount < self.model_screen_min_paise
         evidence = self.collect_evidence(db, payee, amount, now, legacy_signals=False, safety_signals=safety_signals)
         context = {name: dict(facts) for name, facts in CONTEXT_SCENARIOS[scenario].items()}
@@ -157,8 +162,12 @@ class AutonomousStore(Store):
         evidence.update(scenario=scenario, context=context)
         if scan is not None:
             evidence["qr"] = qr_safety.use_scan(db, scan, payee, now)
-        concerns = context_concerns(evidence)
+        if sender_check:
+            evidence["sender_check"] = sender_check
         reasons = safety_reasons(evidence)
+        if not reasons:
+            payer_checks.confirm(db, evidence, amount, now, answers, device_confirmed)
+        concerns = context_concerns(evidence)
         if small and not reasons:
             self.check_small_payment_budget(db, amount, now)
             # Use the same evidence snapshot as the worker. A flagged small
@@ -166,7 +175,9 @@ class AutonomousStore(Store):
             evidence["hold_reasons"] = screening_context({**evidence, "amount": amount})[2]
         direct = bool(reasons) or (small and not retry and not evidence.get("hold_reasons") and not concerns)
         if not direct:
-            pending = db.execute("SELECT COUNT(*) FROM transfers WHERE status = 'held'").fetchone()[0]
+            # A payment waiting out its cooling-off time needs no worker, so it must not block others.
+            pending = db.execute("""SELECT COUNT(*) FROM transfers t LEFT JOIN payment_runs r ON r.transfer_id = t.id
+                                    WHERE t.status = 'held' AND r.release_after IS NULL""").fetchone()[0]
             if pending >= self.max_pending:
                 raise PaymentError("Payment screening is busy. Try again shortly.", 503)
             if incoming_burst(evidence):
@@ -287,6 +298,16 @@ class AutonomousStore(Store):
                                lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
                         (transfer_id,),
                     )
+                elif decision == "clear" and assessment.get("cooling_off") and self.cooling_seconds:
+                    # Give a pressured sender time to think. expire() credits it unless they cancel or report.
+                    evidence["cooling_off"] = True
+                    db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
+                    self.insert_turn(db, transfer_id, {
+                        "stage": "final", "agent": "waiting-period", "model": None, "audience": "Ledger", "decision": "settle",
+                        "summary": "The sender confirmed this unusual payment. It waits before credit, and the sender can still cancel."}, now)
+                    db.execute("""UPDATE payment_runs SET phase = 'deliberating', considered_hold = 1, release_after = ?,
+                                      lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
+                               (min(now + self.cooling_seconds, row["expires_at"] - 5), transfer_id))
                 else:
                     self.finish_run(db, row, "settled" if decision == "clear" else "cancelled", now, turn["summary"])
             elif stage == "final":

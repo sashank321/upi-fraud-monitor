@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+import gzip
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -45,6 +46,30 @@ class WorkspaceTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         Thread(target=server.serve_forever, daemon=True).start()
         return server
+
+    def test_pages_are_compressed_and_reused_until_they_change(self):
+        def fetch(headers):
+            connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            try:
+                connection.request("GET", "/login", headers=headers)
+                response = connection.getresponse()
+                return response.status, response.headers, response.read()
+            finally:
+                connection.close()
+
+        status, headers, body = fetch({})
+        self.assertEqual((status, headers["Content-Encoding"]), (200, None))
+        status, packed_headers, packed = fetch({"Accept-Encoding": "gzip"})
+        self.assertEqual((status, packed_headers["Content-Encoding"]), (200, "gzip"))
+        self.assertEqual(gzip.decompress(packed), body)
+        self.assertLess(len(packed), len(body))
+        self.assertEqual(packed_headers["Cache-Control"], "no-cache")
+        self.assertEqual(packed_headers["ETag"], headers["ETag"])
+        status, _, unchanged = fetch({"If-None-Match": headers["ETag"]})
+        self.assertEqual((status, unchanged), (304, b""))
+        self.assertEqual(fetch({"If-None-Match": '"an older page"'})[0], 200)
+        # Account data must never be kept by the browser.
+        self.assertEqual(self.request("/api/session")[2]["Cache-Control"], "no-store")
 
     def request(self, path, body=None, cookie="", headers=None, server=None):
         connection = HTTPConnection("127.0.0.1", (server or self.server).server_port, timeout=5)
