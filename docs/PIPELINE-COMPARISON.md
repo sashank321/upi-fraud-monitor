@@ -130,6 +130,37 @@ An [ACL 2024 paper](https://aclanthology.org/2024.acl-long.331) reports that one
 
 Repeat it with `python tests/compare_single_reviewer.py run`. It needs the hosted model keys and the saved results of experiment 2.
 
+## Listener and explainer
+
+On 27 December 2026 two agents with new jobs were built and tested. Pass marks were written into the test files before any run. Neither passed, so neither is in the app.
+
+**The listener** read the payer's own words and matched them to known scams. It was compared with two choices that need no AI, on 90 unseen stories: 45 scams and 45 genuine payments, in English, Hindi and Telugu. Gemini wrote the stories from fixed descriptions and played an honest payer. The listener was a Nemotron model.
+
+| Version | Scams caught | Genuine flagged | Right |
+| --- | ---: | ---: | ---: |
+| Today's question: is anyone telling you to pay? | 41 of 45 | 5 of 45 | 81 of 90 |
+| Buttons: what is this payment for? | 37 of 45 | 4 of 45 | 78 of 90 |
+| Listener | 42 of 45 | 2 of 45 | 85 of 90 |
+
+It had to beat both with an exact paired p below 0.05. It reached 0.39 against today's question and 0.065 against the buttons. It may be a little better, but this test cannot show it, and it would send private words to an outside service.
+
+**The explainer** wrote about 80 unseen payments with a concern. Gemini judged every second one, in both orders and without names.
+
+| Text | Left out a danger sign | Judge's choice |
+| --- | ---: | --- |
+| AI text for the payer | 64 of 80 | Lost to the fixed sentences, 0 to 32 |
+| Fixed sentences for the payer, already in the app | 0 of 80 | |
+| AI note for the bank | 0 of 80 | Beat the coordinator 37 to 2. No clear difference from the fixed note, 9 to 13 |
+| Fixed note for the bank, new | 0 of 80 | **Beat the coordinator 38 to 0** |
+
+- Seven AI payer texts advised sending a smaller amount next time, which is dangerous advice.
+- All 80 coordinator summaries used internal words such as "danger area".
+- **The fixed bank note is now shown at the top of each case.** It lists danger signs first and needs no AI.
+
+**Limits.** The stories and payments are invented, and the simulated payer answers honestly. A frightened or coached person may not. The judge is also an AI. An earlier attempt with a different story writer stopped at the service's request limit before any result was saved or seen.
+
+Repeat with `python tests/compare_listener.py run --split test` and `python tests/compare_explainer.py run`. They need the hosted keys, and the second also needs the saved results of experiment 2.
+
 ## Were the new roles different?
 
 Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% to 16%. The recipient and device reviewers were the most useful: an objection from either one stopped 32 risky and 6 ordinary payments. The behaviour analyst objected to 29 of 37 ordinary payments, because the amounts in these scenarios are unusual by design. The advocates mainly provide a readable explanation.

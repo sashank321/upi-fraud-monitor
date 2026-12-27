@@ -94,7 +94,11 @@ Later the same day, eleven papers and reports on UPI, payment fraud and AI agent
 
 Testing caught one bug before release. The "new to you" warning first counted payments made by other people.
 
-## 8. Direction from here
+## 8. Two new agents that did not pass
+
+A listener for the payer's own words and an explainer were built and tested against choices that need no AI. The listener was slightly ahead but not clearly better. The explainer often left out the danger. [Results](PIPELINE-COMPARISON.md#listener-and-explainer). A fixed bank note, written only as a comparison, beat the coordinator's summary 38 to 0 and is now in the app.
+
+## 9. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 
