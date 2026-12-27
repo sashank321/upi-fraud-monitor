@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
 import qrcode from "qrcode-generator";
+import { LanguagePicker, fill, speak, useLanguage } from "./speech.jsx";
 
 // Hindi and Telugu wording needs a check by native speakers before use outside the simulator.
 const languages = {
@@ -36,36 +37,6 @@ const languages = {
     shopMismatch: "ప్రమాదం! ఇది మీ కోడ్ కాదు. డబ్బు {payee} కి వెళ్తోంది. వెంటనే తీసివేయండి.",
     received: "{amount} రూపాయలు వచ్చాయి.", tip: "కోడ్ స్కాన్ చేస్తే డబ్బు వెళ్తుంది, రాదు." },
 };
-const languageKey = "upi-language";
-const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
-
-function useLanguage() {
-  const [language, setLanguage] = useState(() => {
-    try { const saved = localStorage.getItem(languageKey); return languages[saved] ? saved : "en"; } catch { return "en"; }
-  });
-  return [language, (value) => { setLanguage(value); try { localStorage.setItem(languageKey, value); } catch { /* This visit still uses it. */ } }];
-}
-
-function speak(text, language, { queue = false } = {}) {
-  const synth = window.speechSynthesis;
-  if (!synth) return false;
-  const voices = synth.getVoices();
-  const voice = voices.find((item) => item.lang.replace("_", "-").toLowerCase().startsWith(language));
-  // Some phones list voices late. A known list without this language means it would be read wrongly.
-  if (voices.length && !voice) return false;
-  const speech = new SpeechSynthesisUtterance(text);
-  speech.lang = languages[language].voice;
-  if (voice) speech.voice = voice;
-  if (!queue) synth.cancel();
-  synth.speak(speech);
-  return true;
-}
-
-function LanguagePicker({ value, onChange }) {
-  return <div className="qr-languages" role="group" aria-label="Language">{Object.entries(languages).map(([key, item]) =>
-    <button type="button" key={key} lang={key} aria-pressed={value === key} onClick={() => onChange(key)}>{item.name}</button>)}</div>;
-}
-
 export function QrImage({ text, label }) {
   const { path, size } = useMemo(() => {
     const code = qrcode(0, "M");
@@ -261,7 +232,7 @@ export function ShopCode({ api, shop, account, demo, payments, offline, rupees, 
     {warning && <div className={`qr-alert ${urgent || quiet || offline ? "" : "qr-notice"}`} role="alert"><span aria-hidden="true">{offline ? "📵" : "⚠"}</span><strong>{warning}</strong></div>}
     <div className="shop-today"><span>{words.today}</span><strong>{rupees(shop.today.amount)}</strong>
       <small>{shop.today.last ? `✓ ${words.last} ${clock(shop.today.last)}` : words.none}</small></div>
-    <button type="button" className={`primary full-width shop-check ${warning && !offline ? "qr-stop" : ""}`} onClick={() => setChecking(true)}>🔍 {words.check}</button>
+    <button type="button" className={`primary full-width shop-check ${(urgent || quiet) && !offline ? "qr-stop" : ""}`} onClick={() => setChecking(true)}>🔍 {words.check}</button>
     <p className={shop.checked_today ? "shop-done" : "shop-due"}>{shop.checked_today ? `✓ ${words.done}` : shop.closed_today ? words.closedNote : `○ ${words.morning}`}</p>
     {quiet && !example && <button type="button" className="quiet" onClick={() => api("/api/receiver/closed-today", {}).catch(() => {})}>{words.closed}</button>}
     <button type="button" className="quiet shop-voice" aria-pressed={voice} onClick={() => {

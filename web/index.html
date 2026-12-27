@@ -8,6 +8,13 @@
   <script src="/ui.js" defer></script>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Shown until the app starts, and if the app file never arrives on a weak connection. -->
+    <div class="boot" role="status">
+      <p><strong>Opening the app…</strong><br><span lang="hi">ऐप खुल रहा है…</span> · <span lang="te">యాప్ తెరుచుకుంటోంది…</span></p>
+      <p>Slow internet? Wait a little, or <a href="">try again</a>.</p>
+      <noscript><p>This app needs JavaScript turned on.</p></noscript>
+    </div>
+  </div>
 </body>
 </html>

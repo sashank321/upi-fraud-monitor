@@ -92,14 +92,15 @@ async function run() {
     await payer.getByText(/The code says “Campus Canteen”/).waitFor();
     assert.equal(await payer.getByRole("button", { name: "Continue to pay" }).count(), 0);
     assert(await fits(payer));
-    await payer.getByRole("button", { name: "हिन्दी" }).click();
+    await payer.locator("dialog[open]").getByRole("button", { name: "हिन्दी" }).click();
     await payer.getByText(/रुकिए! यह कोड Campus Canteen का नहीं है/).waitFor();
     assert.match((await payer.evaluate(() => window.spoken)).at(-1), /^रुकिए/);
-    await payer.getByRole("button", { name: "తెలుగు" }).click();
+    await payer.locator("dialog[open]").getByRole("button", { name: "తెలుగు" }).click();
     await payer.getByText(/ఈ ఫోన్‌లో ఈ భాష వాయిస్ లేదు/).waitFor();
     assert(await fits(payer));
     if (process.env.QR_SHOTS) await payer.screenshot({ path: path.join(process.env.QR_SHOTS, "qr-stop.png") });
-    await payer.getByRole("button", { name: "English" }).click();
+    await payer.locator("dialog[open]").getByRole("button", { name: "English" }).click();
+    assert.equal(await payer.locator(".page-heading h1").innerText(), "Send money");
     console.log("Payer: a photo of the swapped code is stopped, spoken in Hindi, and explained when a voice is missing");
     await payer.getByRole("button", { name: "Pay Campus Canteen directly" }).click();
     assert(await payer.locator("input[name=payee][value=canteen]").isChecked());
@@ -118,7 +119,7 @@ async function run() {
     await payer.getByRole("button", { name: /Review payment/ }).click();
     await payer.getByRole("slider").press("End");
     await payer.getByRole("slider").press("Enter");
-    await payer.getByText("Payment credited", { exact: true }).waitFor();
+    await payer.getByText("Payment sent", { exact: true }).waitFor();
     await shop.waitForFunction(() => window.spoken.includes("40 rupees received."));
     assert((await shop.evaluate(() => window.spoken)).some((text) => /A customer scanned a different code/.test(text)));
     await shop.getByRole("button", { name: "हिन्दी" }).click();
