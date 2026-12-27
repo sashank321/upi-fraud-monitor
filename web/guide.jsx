@@ -34,6 +34,31 @@ const walkthroughs = [{
 
 const researchSources = [
   {
+    type: "Distinguished Paper · USENIX Security 2026", title: "Confirming Payments in Rwandan Mobile Money Systems",
+    finding: "Adewusi and colleagues interviewed 30 business owners and employees. Shops often checked the customer’s phone instead of their own. Of the 30, 24 supported a secret only the shop knows on the customer’s screen, and 26 found alerts on employees’ phones promising.",
+    response: "Each shop gets a new picture and number every day, shown on the customer’s paid screen. A helper’s phone can hear payments arrive without seeing the balance.",
+    links: [["Read the paper", "https://www.usenix.org/conference/usenixsecurity26/presentation/adewusi"]],
+  }, {
+    type: "Peer-reviewed study · ACM COMPASS 2021", title: "“Who is protecting us? No one!” Low-income Indian merchants",
+    finding: "Jain, Varanasi and Dell studied 24 merchants and 10 agents. Twelve merchants had been shown fake payment screens, and three had a scammer’s QR code pasted over theirs. One noticed only when his payment messages stopped.",
+    response: "The app checks the counter code, warns when payments stop and announces each credit aloud.",
+    links: [["Find the paper", "https://dl.acm.org/doi/10.1145/3460112.3471961"]],
+  }, {
+    type: "Working paper · University of Nottingham, 2023", title: "Preventing Payments Fraud in the FinTech Era",
+    finding: "In an experiment, 8,958 UK adults completed all payment tasks. Clear buttons to cancel or postpone, with warnings only on risky payments, cut fraudulent payments from 22% to 4%. Genuine payments fell from 57% to 50%. Warning text alone did much less.",
+    response: "Before an unusual payment, stopping and saving for later are the most visible choices.",
+    links: [["Read the paper", "https://www.nottingham.ac.uk/cedex/documents/papers/cedex-discussion-paper-2023-08.pdf"]],
+  }, {
+    type: "Randomised trial · Uganda, 2026", title: "Building Critical Capabilities to Combat Digital Financial Fraud",
+    finding: "Bird and Mazer tested an audio practice game with 27,162 mobile money users. Six to nine months later, trained users lost 20% less money to fraud. The same reminders without practice did nothing.",
+    response: "Shops and payers can practise with six short spoken stories. Half are genuine, so people do not learn to refuse everything.",
+    links: [["Read the brief", "https://gasa.org/hubfs/Uganda_IVR_Fraud_Policy_Brief.pdf"]],
+  }, {
+    type: "Peer-reviewed study · ACM ASIA CCS 2026", title: "“To Pay or Not to Pay?” Nudges in UPI apps",
+    finding: "Forty-six people in India tried payments in a simulated UPI app. They decided correctly 83% of the time with nudges and 65% without. They rated coloured trust badges highest.",
+    response: "The app warns about new and reported recipients. It has no green badge, because in our test payments that badge would have sat on 16 risky and 14 ordinary payments.",
+    links: [["Read the paper", "https://doi.org/10.1145/3779208.3785285"]],
+  }, {
     type: "Peer-reviewed study · USENIX Security 2025", title: "Security and Privacy Advice for UPI Users in India",
     finding: "Mungara, Sri Ramulu and Acar interviewed 26 UPI users and reviewed 16 sources of safety advice. They found gaps between what users understood and the guidance available to them.",
     response: "The sender checks the beneficiary and amount before confirming and can report suspicious requests in plain language.",

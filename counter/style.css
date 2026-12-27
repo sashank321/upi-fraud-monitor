@@ -41,3 +41,9 @@ summary { min-height: 48px; padding: 10px 0; cursor: pointer; font-weight: 600; 
 .week li.done { background: #14763f; color: #fff; } .week li.danger { background: #b3261e; color: #fff; }
 .codes { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.practice { justify-items: center; text-align: center; font-size: 1.12rem; }
+.practice-icon { font-size: 3.6rem; line-height: 1.1; }
+.practice-story { width: 100%; padding: 18px; border-radius: 16px; background: #fff; }
+.practice-choice, .practice-close { background: #fff; color: #14533f; }
+.practice-rule { font-weight: 700; }
+.practice h2:focus { outline: none; }

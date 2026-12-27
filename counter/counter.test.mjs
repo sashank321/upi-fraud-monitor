@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { practiceWords, round, stories } from "../web/practice-stories.mjs";
 import { crc16, judge, readCode } from "./code.mjs";
 import { addCheck, addCode, dayStatus, lastDays, load, reminderLink, removeCode, save } from "./store.mjs";
 
@@ -86,4 +87,21 @@ test("damaged or missing storage never crashes the shopkeeper's screen", () => {
   }
   assert.deepEqual(load({ getItem() { throw new Error("blocked"); } }).codes, []);
   assert.equal(save({ setItem() { throw new Error("full"); } }, {}), false);
+});
+
+test("practice is balanced, complete in each language and gives nothing away by order", () => {
+  assert.equal(stories.filter((item) => item.scam).length, stories.length / 2);
+  for (const item of stories) for (const language of ["en", "hi", "te"]) for (const part of ["story", "right", "wrong", "why"]) assert.ok(item[language][part].length > 2, `${item.id} ${language} ${part}`);
+  assert.deepEqual(Object.keys(practiceWords.hi), Object.keys(practiceWords.en));
+  assert.deepEqual(Object.keys(practiceWords.te), Object.keys(practiceWords.en));
+  const first = new Map();
+  let flipped = 0;
+  for (let i = 0; i < 1200; i += 1) {
+    const cards = round();
+    assert.equal(new Set(cards.map((card) => card.story.id)).size, stories.length);
+    first.set(cards[0].story.id, (first.get(cards[0].story.id) || 0) + 1);
+    flipped += cards.filter((card) => card.flip).length;
+  }
+  assert.ok([...first.values()].every((count) => count > 130 && count < 280));
+  assert.ok(Math.abs(flipped / 7200 - .5) < .04);
 });

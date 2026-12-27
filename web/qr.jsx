@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
 import qrcode from "qrcode-generator";
+import { PractiseButton, ShopSign } from "./shop-tools.jsx";
 import { LanguagePicker, fill, speak, useLanguage } from "./speech.jsx";
 
 // Hindi and Telugu wording needs a check by native speakers before use outside the simulator.
@@ -96,7 +97,7 @@ function Camera({ onRead, onFail }) {
 const demoLink = (address, name, note = "") => `upi://pay?pa=${address}&pn=${encodeURIComponent(name)}&cu=INR${note && `&tn=${note}`}`;
 
 /* Used by payers before paying and by shopkeepers to test the code on their own counter. */
-export function QrCheck({ api, shopkeeper = false, shops = [], ownShop, demo, onPay, onDirect, onReport, onClose }) {
+export function QrCheck({ api, shopkeeper = false, base = "/api/receiver", shops = [], ownShop, demo, onPay, onDirect, onReport, onClose }) {
   const dialog = useRef(null);
   const heading = useRef(null);
   const busy = useRef(false);
@@ -123,7 +124,7 @@ export function QrCheck({ api, shopkeeper = false, shops = [], ownShop, demo, on
     setCamera(false);
     setError("");
     try {
-      setResult(await api(shopkeeper ? "/api/receiver/qr-check" : "/api/sender/qr-check",
+      setResult(await api(shopkeeper ? `${base}/qr-check` : "/api/sender/qr-check",
         shopkeeper ? { qr: text } : { qr: text, shop: chosen ? chosen.id : null }));
     } catch (problem) {
       setError(problem.message);
@@ -150,7 +151,7 @@ export function QrCheck({ api, shopkeeper = false, shops = [], ownShop, demo, on
   const ask = result?.verdict === "unverified";
   const ready = shopkeeper || shop;
   async function confirmAll() {
-    try { await api("/api/receiver/qr-confirm", { scan: result.scan }); dialog.current.close(); }
+    try { await api(`${base}/qr-confirm`, { scan: result.scan }); dialog.current.close(); }
     catch (problem) { setResult(null); setError(problem.message); }
   }
   const steps = [words.s1, words.s2, words.s3, words.s4];
@@ -197,7 +198,7 @@ export function QrCheck({ api, shopkeeper = false, shops = [], ownShop, demo, on
 }
 
 /* One card a shopkeeper can use by symbol, colour and voice. */
-export function ShopCode({ api, shop, account, demo, payments, offline, rupees, clock }) {
+export function ShopCode({ api, shop, account, demo, payments, offline, rupees, clock, helper = false }) {
   const [checking, setChecking] = useState(false);
   const [showing, setShowing] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -230,11 +231,11 @@ export function ShopCode({ api, shop, account, demo, payments, offline, rupees, 
     <LanguagePicker value={language} onChange={setLanguage} />
     <h2 id="shop-code-title">{words.title}</h2>
     {warning && <div className={`qr-alert ${urgent || quiet || offline ? "" : "qr-notice"}`} role="alert"><span aria-hidden="true">{offline ? "📵" : "⚠"}</span><strong>{warning}</strong></div>}
-    <div className="shop-today"><span>{words.today}</span><strong>{rupees(shop.today.amount)}</strong>
+    <div className="shop-today"><span>{words.today}</span><strong>{helper ? (shop.today.last ? "✓" : "–") : rupees(shop.today.amount)}</strong>
       <small>{shop.today.last ? `✓ ${words.last} ${clock(shop.today.last)}` : words.none}</small></div>
     <button type="button" className={`primary full-width shop-check ${(urgent || quiet) && !offline ? "qr-stop" : ""}`} onClick={() => setChecking(true)}>🔍 {words.check}</button>
     <p className={shop.checked_today ? "shop-done" : "shop-due"}>{shop.checked_today ? `✓ ${words.done}` : shop.closed_today ? words.closedNote : `○ ${words.morning}`}</p>
-    {quiet && !example && <button type="button" className="quiet" onClick={() => api("/api/receiver/closed-today", {}).catch(() => {})}>{words.closed}</button>}
+    {quiet && !example && !helper && <button type="button" className="quiet" onClick={() => api("/api/receiver/closed-today", {}).catch(() => {})}>{words.closed}</button>}
     <button type="button" className="quiet shop-voice" aria-pressed={voice} onClick={() => {
       if (voice) window.speechSynthesis?.cancel();
       else say(fill(words.received, { amount: 10 }));
@@ -242,11 +243,13 @@ export function ShopCode({ api, shop, account, demo, payments, offline, rupees, 
     }}>{voice ? `🔊 ${words.voiceOn}` : `🔈 ${words.voiceOff}`}</button>
     {mute && <p className="muted">{words.noVoice}</p>}
     <p className="qr-tip">{words.trust}</p>
-    <button type="button" className="quiet" aria-expanded={showing} onClick={() => setShowing(!showing)}>▣ {showing ? words.hide : words.show}</button>
+    {shop.sign && <ShopSign sign={shop.sign} language={language} onWrong={() => setChecking(true)} />}
+    <PractiseButton language={language} />
+    {!helper && <><button type="button" className="quiet" aria-expanded={showing} onClick={() => setShowing(!showing)}>▣ {showing ? words.hide : words.show}</button>
     {showing && <><QrImage text={demoLink(shop.address, shop.name, shop.screen_code)} label={shop.name} />
       <button type="button" className="quiet" onClick={() => window.print()}>🖨 {words.print}</button></>}
     {createPortal(<div className="print-sheet" aria-hidden="true"><h1>{shop.name}</h1><QrImage text={demoLink(shop.address, shop.name)} label="" /><p>{shop.address}</p></div>, document.body)}
-    {demo && <button type="button" className="quiet demo-example" aria-pressed={example} onClick={() => setExample(!example)}>{example ? "Hide the example" : "Simulator: show an example of payments stopping"}</button>}
-    {checking && <QrCheck api={api} shopkeeper ownShop={account} demo={demo} onClose={() => setChecking(false)} />}
+    {demo && <button type="button" className="quiet demo-example" aria-pressed={example} onClick={() => setExample(!example)}>{example ? "Hide the example" : "Simulator: show an example of payments stopping"}</button>}</>}
+    {checking && <QrCheck api={api} shopkeeper base={helper ? "/api/helper" : "/api/receiver"} ownShop={account} demo={demo} onClose={() => setChecking(false)} />}
   </section>;
 }

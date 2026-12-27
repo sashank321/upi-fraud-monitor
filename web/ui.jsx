@@ -7,6 +7,8 @@ import { views, icons, role, parameters, displayMoney, timestamp, isPendingPayme
 import { Guide } from "./guide.jsx";
 import { ShopCode } from "./qr.jsx";
 import { Sender } from "./sender.jsx";
+import { Helper } from "./helper.jsx";
+import { HelperPhones } from "./shop-tools.jsx";
 import "./app.css";
 import "./workspace.css";
 import "./design.css";
@@ -150,6 +152,7 @@ function Receiver({ user }) {
     <div className="payment-side">
     {account && data.shop && <Card><ShopCode key={account.id} api={api} shop={data.shop} account={account} demo={data.demo} payments={data.transfers}
       offline={Boolean(error)} rupees={displayMoney} clock={timestamp} /></Card>}
+    {account && data.shop && <HelperPhones helpers={data.shop.helpers} />}
     <Card className="receiver-profile"><div className="profile-identity"><span className="section-icon" aria-hidden="true">↙</span>
       <div><h2>{account?.name || user.name}</h2><p className="profile-address">{account?.address || "Loading…"}</p></div></div>
       <button className="quiet" disabled={!account} onClick={async () => {
@@ -205,4 +208,4 @@ function App() {
     </div><Switcher dialog={dialog} user={user} accounts={accounts} filter={filter} setChoice={setChoice} /></div>;
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(role === "helper" ? <Helper /> : <App />);

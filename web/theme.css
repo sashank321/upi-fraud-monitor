@@ -99,3 +99,38 @@ summary { min-height: 40px; padding-block: 9px; }
   .guide-results-detail { overflow-x: auto; }
   .guide-results-detail :is(th, td) { padding: 10px 6px; font-size: .88rem; }
 }
+
+.payer-later { border: 2px solid var(--accent); background: #e3eee5; color: var(--accent-dark); font-weight: 650; }
+.recipient-warning { display: inline-block; margin-top: 4px; padding: 3px 9px; border-radius: 8px; background: #fff0c8; color: #6a4a00; font-size: .88rem; font-weight: 650; }
+.recipient-warning.reported { background: #b3261e; color: #fff; }
+.saved-payments { margin-bottom: 12px; }
+.shop-sign, .show-shop { display: grid; justify-items: center; gap: 8px; padding: 16px; border: 2px solid #b9cfbf; border-radius: 16px; background: #fff; text-align: center; }
+.show-shop { width: 100%; border-color: var(--accent); }
+.show-shop-amount { font-size: 1.8rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.shop-sign-picture { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 4rem; line-height: 1.1; }
+.shop-sign-picture b { font-size: 3.6rem; font-variant-numeric: tabular-nums; }
+.shop-sign small, .show-shop small { font-size: .95rem; }
+.practise-button { display: flex !important; align-items: center; justify-content: flex-start !important; gap: 12px; text-align: left; }
+.practise-button > span:first-child { font-size: 1.7rem; }
+.practise-button small { display: block; font-weight: 400; }
+.practice { display: grid; justify-items: center; gap: 14px; width: 100%; text-align: center; }
+.practice > * { margin: 0; }
+.practice > button { width: 100%; }
+.practice h2:focus { outline: none; }
+.practice p { font-size: 1.15rem; line-height: 1.5; }
+.practice-icon { font-size: 3.4rem; line-height: 1.1; }
+.practice-story { padding: 16px; border-radius: 14px; background: #edf4ee; }
+.practice-choice { border: 2px solid #8ba294 !important; }
+.practice-rule { font-weight: 700; }
+.practice-close { border: 0; background: none; color: var(--muted); text-decoration: underline; }
+.helper-phones ul, .helper-payments { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.helper-phones li, .helper-payments li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #edf4ee; }
+.helper-code { display: grid; gap: 6px; padding: 16px; border: 2px dashed var(--accent); border-radius: 14px; text-align: center; }
+.helper-code strong { font-size: 2.4rem; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.helper-page { display: grid; gap: 16px; width: min(560px, 100%); margin: 0 auto; padding: 18px 14px 40px; }
+.helper-page form { display: grid; gap: 10px; margin-top: 14px; }
+.helper-page input { min-height: 52px; padding: 8px 12px; border: 1px solid #8ba294; border-radius: 10px; font: inherit; }
+.helper-page h1 { margin: 14px 0 4px; font-size: 1.7rem; }
+.helper-code-input { font-size: 1.8rem !important; letter-spacing: .2em; text-align: center; }
+.helper-where { display: grid; gap: 4px; margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--accent-dark); color: #fff; }
+.shop-voice[aria-pressed="true"], .shop-voice[aria-pressed="true"]:hover:enabled { background: var(--accent-dark); color: #fff; }

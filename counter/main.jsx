@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { cleanAddress, judge, readCode } from "./code.mjs";
 import { findCodes, WAYS } from "./scan.mjs";
 import { addCheck, addCode, dayStatus, lastDays, load, reminderLink, removeCode, save } from "./store.mjs";
+import { Practice } from "../web/practice.jsx";
+import { shopWords } from "../web/shop-words.mjs";
 import { fill, languages } from "./words.mjs";
 
 const PHOTO_AGE = 3 * 60 * 1000;
@@ -159,7 +161,9 @@ function App() {
           <span aria-hidden="true">{{ none: "–", done: "✓", danger: "✕" }[item.state]}</span></li>)}</ol></div>
         <a className="button plain" href={reminderLink(words.remindTitle)} target="_blank" rel="noopener noreferrer">⏰ {words.remind}</a>
         <button type="button" className="plain" onClick={() => setScreen("codes")}>▣ {words.codes} ({data.codes.length})</button></>}
+      <button type="button" className="plain" onClick={() => setScreen("practice")}>🎯 {shopWords[data.language].practise}</button>
       <p className="small">🔒 {words.private}</p></section>}
+    {screen === "practice" && <Practice language={data.language} onClose={home} />}
     {screen === "source" && <section><h1 ref={heading} tabIndex={-1}>{words.start}</h1><p className="note warn">⚠ {words.source}</p><p className="lead">{words.source2}</p>{listen}
       <button type="button" className="big" onClick={() => { setProblem(""); setScreen("add"); }}>{words.ready}</button>
       <details><summary>{words.type}</summary><form onSubmit={(event) => {

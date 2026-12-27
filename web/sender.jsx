@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import SlideCommit from "./react-bits/SlideCommit.jsx";
 import Stepper, { Step } from "./react-bits/Stepper.jsx";
 import { role, displayMoney, isPendingPayment, timeLeft, api, useFeed, Card, Intro, Notice, amountInPaise, Wallet } from "./common.jsx";
-import { Outcome, PayerQuestion, PaymentHistory, ScamHelp } from "./payer.jsx";
+import { Outcome, PayerQuestion, PaymentHistory, RecipientWarning, SavedPayments, ScamHelp, keepPayments, savedPayments } from "./payer.jsx";
 import { payerWords } from "./payer-words.mjs";
 import { QrCheck } from "./qr.jsx";
+import { PractiseButton, ShowShop } from "./shop-tools.jsx";
 import { LanguagePicker, fill, useLanguage } from "./speech.jsx";
 
 function CancelPayment({ payment, onClose, onCancelled }) {
@@ -272,6 +273,7 @@ export function Sender() {
   const [ask, setAsk] = useState(null);
   const [helpFor, setHelpFor] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [saved, setSaved] = useState(() => savedPayments("sender"));
   const [pending, setPending] = useState(recoverTransfer);
   const [payee, setPayee] = useState(pending?.payee || "");
   const [amount, setAmount] = useState(pending?.amount || "");
@@ -355,6 +357,11 @@ export function Sender() {
     setAsk(null);
     setAttempt((value) => value + 1);
   }
+  const warningFor = (id) => ({ reported_account: "reported", new_account: "new" })[scenario] || data?.recipients.find((item) => item.id === id)?.warning;
+  function saveForLater() {
+    setSaved(keepPayments("sender", [{ payee: ask.draft.payee, amount: ask.draft.amount, at: Date.now() }, ...saved]));
+    setAsk(null); setReview(null); setAmount(""); setScan(null);
+  }
   const payment = cancelledReceipt?.id === receipt ? cancelledReceipt :
     data?.transfers.find((item) => item.id === receipt) || (retryReceipt?.id === receipt ? retryReceipt : null);
   const recipient = data?.recipients.find((item) => item.id === payee);
@@ -366,7 +373,7 @@ export function Sender() {
   const duplicatePending = !pending && data?.transfers.some((item) => item.payee === payee &&
     item.amount === amountInPaise(amount) && ["screening", "held"].includes(item.status));
   return <div className="sender-workspace" lang={language}><Intro title={words.title} action={<LanguagePicker value={language} onChange={setLanguage} />}>{words.intro}</Intro><Notice error>{offline ? words.offline : error}</Notice>
-    {ask && <PayerQuestion ask={ask} language={language} name={data?.recipients.find((item) => item.id === ask.draft.payee)?.name || ask.draft.payee} onAnswer={submit} onClose={leaveQuestion}
+    {ask && <PayerQuestion ask={ask} language={language} name={data?.recipients.find((item) => item.id === ask.draft.payee)?.name || ask.draft.payee} onAnswer={submit} onSave={saveForLater} onClose={leaveQuestion}
       onReport={() => { setReportTarget(ask.draft.payee); setAsk(null); setReview(null); }} />}
     {helpFor && <ScamHelp payment={helpFor} language={language} simulated address={data?.recipients.find((item) => item.id === helpFor.payee)?.address || helpFor.payee}
       onClose={() => setHelpFor(null)} onReport={(payee) => { setHelpFor(null); setReportTarget(payee); }} />}
@@ -384,7 +391,7 @@ export function Sender() {
       }} />}
     <div className="columns payment-layout">
       <Card className="payment-composer">{receipt && !confirmationOpen ?
-        <PaymentReceipt key={receipt} words={words} onHelp={setHelpFor} payment={payment || (submitted?.id === receipt ? submitted : null)} observed={Boolean(payment)} reference={receipt} heading={receiptHeading}
+        <PaymentReceipt key={receipt} words={words} language={language} onHelp={setHelpFor} payment={payment || (submitted?.id === receipt ? submitted : null)} observed={Boolean(payment)} reference={receipt} heading={receiptHeading}
           onReport={setReportTarget} onCancel={data?.can_cancel ? setCancelTarget : undefined} onNew={() => { setReceipt(""); setError(""); setReportResult(null); }} /> :
         <><div className="panel-title"><h2>{words.form}</h2><span className="section-icon" aria-hidden="true">↗</span></div>
         <form onSubmit={reviewPayment}>
@@ -397,7 +404,7 @@ export function Sender() {
             <input type="radio" name="payee" value={account.id} checked={payee === account.id}
               onChange={() => { setPayee(account.id); setScan(null); }} required />
             <span className="recipient-avatar" aria-hidden="true">{account.name[0]}</span>
-            <span><strong>{account.name}</strong><small>{account.address}</small></span>
+            <span><strong>{account.name}</strong><small>{account.address}</small>{payee === account.id && <RecipientWarning warning={warningFor(account.id)} words={words} />}</span>
             <span className="recipient-radio" aria-hidden="true" />
           </label>)}
         </fieldset>
@@ -420,7 +427,7 @@ export function Sender() {
         </div></Step>
         <Step title={words.step2}>{confirming && <div className="payment-confirm">
           <div className="confirm-beneficiary"><span className="recipient-avatar" aria-hidden="true">{confirmTo?.name[0] || "₹"}</span><span>To <strong>{confirmTo?.name || confirming.payee}</strong>
-            <small>{confirmTo?.address}</small></span></div>
+            <small>{confirmTo?.address}</small><RecipientWarning warning={warningFor(confirming.payee)} words={words} /></span></div>
           <strong className="confirm-amount" ref={confirmationHeading} tabIndex={-1}>{displayMoney(amountInPaise(confirming.amount))}</strong>
           <p className="payment-from">{words.from}</p>
           {stops[confirming.payee] && <Notice error>A safety report has paused payments to this recipient.</Notice>}
@@ -434,9 +441,13 @@ export function Sender() {
         </Stepper>
       </form><Notice error>{errorText}</Notice></>}</Card>
       <div className="payment-side"><Wallet title={words.balance} amount={data?.account.available} reserved={data?.account.reserved} reservedLabel={words.reserved} />
-      {controls && <PaymentControls controls={controls} recipients={data.recipients} onChange={setControlUpdate} />}</div>
+      {controls && <PaymentControls controls={controls} recipients={data.recipients} onChange={setControlUpdate} />}
+      <Card><PractiseButton language={language} /></Card></div>
     </div>
     <Card className="timeline"><h2>{words.history}</h2>
+      <SavedPayments items={saved} words={words} names={Object.fromEntries((data?.recipients || []).map((item) => [item.id, item.name]))}
+        onForget={(item) => setSaved(keepPayments("sender", saved.filter((other) => other !== item)))}
+        onOpen={(item) => { setSaved(keepPayments("sender", saved.filter((other) => other !== item))); setReceipt(""); setReview(null); setScan(null); setError(""); setPayee(item.payee); setAmount(item.amount); scrollTo({ top: 0, behavior: "smooth" }); }} />
       <PaymentHistory payments={data?.transfers || []} words={words} stops={stops} onReport={setReportTarget} onHelp={setHelpFor}
         onCancel={data?.can_cancel ? setCancelTarget : undefined}
         onRetry={data?.retries_enabled && !controls?.paused ? setRetryTarget : undefined} retriedId={retryReceipt?.retry_of} /></Card>
@@ -470,7 +481,7 @@ function PaymentSlider({ onConfirm, disabled, label }) {
   </div>;
 }
 
-function PaymentReceipt({ payment, observed, reference, heading, words, onCancel, onNew, onReport, onHelp }) {
+function PaymentReceipt({ payment, observed, reference, heading, words, language, onCancel, onNew, onReport, onHelp }) {
   const input = useRef(null);
   const [copied, setCopied] = useState(false);
   const posted = observed && payment.status === "settled";
@@ -482,6 +493,7 @@ function PaymentReceipt({ payment, observed, reference, heading, words, onCancel
       {payment && <p><strong>{displayMoney(payment.amount)}</strong> {fill(words.toName, { name: payment.recipient })}</p>}
       <p>{posted ? words.reached : pending ? words.notYet : words.safe}</p>
     </div>
+    {posted && payment.sign && <ShowShop payment={payment} language={language} />}
     <div className="receipt-copy"><label htmlFor="new-payment-reference">{words.reference}</label>
       <input id="new-payment-reference" type="text" readOnly value={reference} ref={input} onFocus={(event) => event.target.select()} />
       <button type="button" className="quiet" onClick={async () => {

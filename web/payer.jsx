@@ -15,7 +15,7 @@ function Spoken({ text, language }) {
 }
 
 /* Only the payer knows whether someone is pushing them. Ask before the money moves. */
-export function PayerQuestion({ ask, name, language, onAnswer, onReport, onClose }) {
+export function PayerQuestion({ ask, name, language, onAnswer, onReport, onSave, onClose }) {
   const words = payerWords[language];
   const dialog = useRef(null);
   const heading = useRef(null);
@@ -28,7 +28,7 @@ export function PayerQuestion({ ask, name, language, onAnswer, onReport, onClose
   const facts = ask.facts.map((fact) => factText(fact, words)).filter(Boolean);
   useEffect(() => { dialog.current.showModal(); }, []);
   useEffect(() => { heading.current?.focus(); }, [pressured]);
-  const text = pressured ? `${words.stop} ${words.stopText}` : [words.question, ...facts, needsChoice ? words.ask : words.password].join(" ");
+  const text = pressured ? `${words.stop} ${words.stopText} ${words.bankTip}` : [words.question, ...facts, needsChoice ? words.ask : words.password].join(" ");
   async function answer(event) {
     event?.preventDefault();
     if (busy) return;
@@ -41,7 +41,7 @@ export function PayerQuestion({ ask, name, language, onAnswer, onReport, onClose
   return <dialog ref={dialog} className="modal" aria-labelledby="payer-question" onClose={onClose} onCancel={(event) => { if (busy) event.preventDefault(); }}>
     <div className={`modal-box payer-question ${pressured ? "payer-stop" : ""}`} lang={language}>
       <span className="payer-symbol" aria-hidden="true">{pressured ? "✕" : "!"}</span>
-      {pressured ? <><h2 id="payer-question" ref={heading} tabIndex={-1}>{words.stop}</h2><p>{words.stopText}</p><Spoken text={text} language={language} />
+      {pressured ? <><h2 id="payer-question" ref={heading} tabIndex={-1}>{words.stop}</h2><p>{words.stopText}</p><p>{words.bankTip}</p><Spoken text={text} language={language} />
         <button type="button" className="danger" onClick={onReport}>{words.stopReport}</button>
         <button type="button" className="quiet" onClick={() => dialog.current.close()}>{words.stopClose}</button></> :
       <form onSubmit={answer}><h2 id="payer-question" ref={heading} tabIndex={-1}>{words.question}</h2>
@@ -52,7 +52,9 @@ export function PayerQuestion({ ask, name, language, onAnswer, onReport, onClose
         {error && <p className="inline-notice notice-error" role="alert">{error}</p>}
         {needsChoice ? <><strong className="payer-ask">{words.ask}</strong>
           <button type="button" className="danger" disabled={busy} onClick={() => setPressured(true)}>{words.told}</button>
-          <button type="submit" className="primary" disabled={busy}>{words.own}</button></> : <button type="submit" className="primary" disabled={busy}>{words.confirm}</button>}
+          {/* Clear ways out stopped far more scams than warning text. See Akesson et al. in docs/UPI-FRAUD-RESEARCH.md. */}
+          <button type="button" className="payer-later" disabled={busy} onClick={onSave}>🕒 {words.later}</button>
+          <button type="submit" className="quiet" disabled={busy}>{words.own}</button></> : <button type="submit" className="primary" disabled={busy}>{words.confirm}</button>}
         <button type="button" className="quiet" disabled={busy} onClick={() => dialog.current.close()}>{words.leave}</button></form>}
     </div></dialog>;
 }
@@ -104,6 +106,30 @@ export function Outcome({ payment, words }) {
 }
 
 const risky = (payment) => payment.facts?.some((fact) => ["reported", "swapped_qr"].includes(fact.code));
+
+/* Kept on this browser only, for a week. Opening one goes through every check again. */
+const savedKey = (user) => `upi-saved-${user}`;
+export function savedPayments(user) {
+  try {
+    const items = JSON.parse(localStorage.getItem(savedKey(user)));
+    return Array.isArray(items) ? items.filter((item) => typeof item?.payee === "string" && typeof item.amount === "string" && item.at > Date.now() - 7 * 86400000).slice(0, 5) : [];
+  } catch { return []; }
+}
+export function keepPayments(user, items) {
+  try { localStorage.setItem(savedKey(user), JSON.stringify(items.slice(0, 5))); } catch { /* It stays on the page for this visit. */ }
+  return items.slice(0, 5);
+}
+export function SavedPayments({ items, names, words, onOpen, onForget }) {
+  return items.length ? <div className="saved-payments">{items.map((item) => <div className="transfer-row payer-row" key={item.at}>
+    <span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true">🕒</span><span><strong>{names[item.payee] || item.payee}</strong><small>{words.saved}</small></span></span>
+    <span className="transfer-side"><strong>₹{item.amount}</strong></span>
+    <div className="payer-actions"><button type="button" className="quiet" onClick={() => onOpen(item)}>{words.open}</button><button type="button" className="quiet" onClick={() => onForget(item)}>{words.forget}</button></div></div>)}</div> : null;
+}
+
+/* Warnings only. In our tests a green mark would have sat on more risky payments than ordinary ones. */
+export function RecipientWarning({ warning, words }) {
+  return warning ? <span className={`recipient-warning ${warning}`}>{warning === "reported" ? `✕ ${words.isReported}` : `! ${words.isNew}`}</span> : null;
+}
 
 export function PaymentHistory({ payments, words, stops, onCancel, onRetry, onReport, onHelp, retriedId }) {
   if (!payments.length) return <p className="empty-state">{words.none}</p>;
