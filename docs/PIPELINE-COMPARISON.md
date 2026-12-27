@@ -110,6 +110,10 @@ One reviewer's instructions and the ₹20,000 limit changed after that run. The 
 
 The panel again beat the points rule (12 better, 1 worse, p = 0.003). Across both runs it was correct on 133 of 160 payments, and the one-line rule on 132. **The six reviewers have not been shown to beat that rule.** Their benefit is a readable explanation. No warned payment in this batch exceeded ₹20,000, so the limit itself was not exercised here. Automated tests and separate live checks cover it.
 
+## What the app does with this now
+
+Across both runs, reviewers released all 69 held payments that had no phone or account concern. The app no longer sends those to them. It asks the payer instead, and accuracy on these 160 payments is unchanged at 133 correct. Reviewers still handle payments with a concern.
+
 ## Were the new roles different?
 
 Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% to 16%. The recipient and device reviewers were the most useful: an objection from either one stopped 32 risky and 6 ordinary payments. The behaviour analyst objected to 29 of 37 ordinary payments, because the amounts in these scenarios are unusual by design. The advocates mainly provide a readable explanation.

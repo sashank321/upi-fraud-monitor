@@ -10,6 +10,7 @@ It works with real UPI and Bharat QR codes and without internet after the first 
 
 1. **Save once.** Scan the code from the shop's own payment app, shown on another phone. The app warns against scanning the counter sticker, because it may already be changed. Confirm the UPI ID, then receive ₹1 to be sure. Save every code the shop displays.
 2. **Check every morning.** Point the phone at each code. A green tick means it is yours. A red cross means remove it, with steps and a button to call 1930.
+3. **Set a reminder.** One button opens the phone's calendar with a daily 8 am entry. It contains no shop details.
 
 Every message is shown in English, Hindi or Telugu, and spoken if the phone has that voice.
 
@@ -32,7 +33,7 @@ It also refuses codes that open websites, ask for collect or mandate approval, r
 
 - **If a scammer's code is saved during setup, the app will trust it.** Someone should help with the first setup.
 - A genuine code that was not saved is reported as "not your code".
-- It cannot remind a shopkeeper who does not open it.
+- The reminder is a calendar entry they must choose to add. It needs a calendar app and internet once.
 - It checks only the moment of the scan. A code can be swapped later that day.
 - Clearing browser data removes the saved codes. Anyone holding the unlocked phone can change them.
 - It cannot find who owns an account or report it automatically.

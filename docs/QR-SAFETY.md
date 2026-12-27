@@ -10,7 +10,7 @@ This comes first, because it works whichever app the customer uses.
 
 | Protection | How it works |
 | --- | --- |
-| Payments have stopped | Compares the last three and six hours with the same hours on earlier days. A silent till raises a spoken warning. One tap says the shop is closed today. |
+| Payments have stopped | Compares the last 3, 6, 12, 24 and 48 hours with the same hours on earlier days. A silent till raises a spoken warning. One tap says the shop is closed today. |
 | Counter check | The shopkeeper points the phone at the counter code and sees a tick or a cross. The code shown on the phone's own screen is refused, so it cannot stand in for the counter. |
 | Spoken payments | Each real credit is announced. No sound means no money, whatever the customer's screen shows. |
 | Daily reminder | The card asks for a counter check each day, and says so aloud when voice is on. |
@@ -23,19 +23,20 @@ The server compares the account behind a scanned code with the shop's registered
 
 ## How well the quiet warning works
 
-Measured with `tests/evaluate_quiet_shop.py` on 300 invented shops that were not used for tuning. The whole code was swapped at 11:00.
+Measured with `tests/evaluate_quiet_shop.py` on 360 invented shops that were not used for tuning. The whole code was swapped at 11:00.
 
-| Usual payments a day | Days with a false alarm | Swap found the same day | Typical delay |
-| ---: | ---: | ---: | ---: |
-| 10 | 0 of 398 | 0 of 60 | Not detected |
-| 20 | 0 of 400 | 40 of 60 | 8.5 hours |
-| 40 | 3 of 396 | 60 of 60 | 6 hours |
-| 80 | 3 of 398 | 60 of 60 | 3 hours |
-| 150 | 1 of 403 | 60 of 60 | 3 hours |
+| Usual payments a day | Days with a false alarm | Found within 3 days | Found the same day | Typical delay | Found when half the payments are lost |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 2 of 420 | 46 of 60 | 1 | 47 hours | 5 of 60 |
+| 10 | 1 of 420 | 59 of 60 | 7 | 24 hours | 7 of 60 |
+| 20 | 2 of 420 | 60 of 60 | 44 | 9 hours | 6 of 60 |
+| 40 | 2 of 420 | 60 of 60 | 60 | 6 hours | 20 of 60 |
+| 80 | 2 of 420 | 60 of 60 | 60 | 3 hours | 14 of 60 |
+| 150 | 0 of 420 | 60 of 60 | 60 | 3 hours | 9 of 60 |
 
-- **It does not help very small shops.** Ten payments a day are too few to tell a swap from a slow day. They need the counter check and spoken payments.
-- **It usually misses a partial swap.** When only one of two codes was replaced, it was found in 11 of 300 shops.
-- It needs ten days of history and stays silent on a regular weekly holiday. An unplanned closure or a network failure can still cause a false alarm.
+- **Very small shops learn late.** At five payments a day the warning takes about two days and misses some shops. They still need the counter check and spoken payments.
+- **It usually misses a partial swap,** such as one of two codes on the counter.
+- It needs ten days of history and allows for a regular weekly holiday. An unplanned closure or a network failure can still cause a false alarm.
 
 The shops are invented, with random daily swings. Real shops will differ.
 

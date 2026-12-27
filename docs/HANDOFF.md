@@ -36,8 +36,8 @@ flowchart TD
     B --> C[Admission, limits and safety rules]
     C --> D[Atomic SQLite ledger]
     C --> E[Screening queue and Laya]
-    E -->|Clear| D
-    E -->|Hold| F[Coordinated specialist review]
+    E -->|No concern| D
+    E -->|Phone or account concern| F[Coordinated specialist review]
     F -->|Review requirements impossible| G[Return reservation]
     F -->|Review requirements satisfied| H[Final Laya decision]
     H -->|Release approved| I[Cancellation window]
@@ -61,14 +61,14 @@ flowchart TD
 
 - Sender reports can halt pending payments to a recipient without creating a transfer. Pending reservations return atomically, and reports temporarily pause further payments to that recipient.
 - Confirmed retries go through screening with an idempotent link to the original reversal. The HTTPS pilot disables confirmed retries.
-- Each reviewer has a distinct role and evidence. The orchestrator returns a payment when an assessment is unavailable or two specialists object. Release of a held payment requires all six assessments, the coordinator’s support, fewer than two specialist objections and no sender report, then the sender cancellation window ([evidence](PIPELINE-COMPARISON.md)).
+- Fixed rules decide first, and the payer is asked about unusual payments. Only a concern about the phone or recipient account goes to the reviewers ([policy](DECISION-POLICY.md), [evidence](PIPELINE-COMPARISON.md)).
 - Small payments use activity checks before the direct admission path. Screening incorporates sender activity, repeated payments, recipient concentration and relevant historical context.
 - Bank case evidence includes corresponding half-hour traffic over the previous seven days when a recipient burst is detected. This context supports investigation into legitimate merchant activity.
 - The pinned Laya model is `convaiinnovations/laya` at revision `e333cb7c823cd1787276228260f56d02fbf5180b`. Its learned parameters and screening thresholds remain unchanged. Improvements concern evidence and the surrounding decision policy.
 
 ## Last recorded validation
 
-The 26 December 2026 run reported **119 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 26 December 2026 run reported **130 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |
@@ -92,6 +92,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 ## Supporting documents
 
+- [Using the simulator: every screen, setting and command](USING-THE-SIMULATOR.md)
 - [Project journey: the start, the changes, the mistakes and the direction](PROJECT-JOURNEY.md)
 - [Trained risk score, evaluation and limitations](RISK-SCORING.md)
 - [Comparison of rules, Laya and reviewers](PIPELINE-COMPARISON.md)

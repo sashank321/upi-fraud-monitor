@@ -9,16 +9,17 @@
 | Shop QR code replaced by a scammer's | **A real-code [counter check](COUNTER-CHECK.md) is ready for a small supervised trial.** The payment-blocking part works only in the [simulator](QR-SAFETY.md) |
 | Fake payment screenshot shown to a shopkeeper | **Built.** Reference check and spoken credits |
 | "Scan this to receive money", collect requests | **Built.** Rejected, with a spoken reminder that scanning only sends money |
-| Shop does not notice that payments stopped | **Built, tested on invented shops.** Finds a full swap the same day at shops with about 40 or more payments a day. Weak for smaller shops |
-| Low literacy, different languages | **Partly.** The shop card and QR checks use symbols and voice in three languages. Sign-in and the other screens are in English |
+| Shop does not notice that payments stopped | **Built, tested on invented shops.** Finds a full swap within about a day at ten payments a day. Usually misses a partial swap |
+| Low literacy, different languages | **Mostly.** Paying, shop and QR screens use symbols and voice in three languages. Sign-in, settings and bank screens are in English |
 | Stolen phone or account takeover | **Simulated evidence only.** Needs real device data |
 | Mule accounts and accounts with scam reports | **Simulated evidence only.** Needs bank or national fraud data |
-| Victim tricked into paying from their own phone, known account, clean recipient | **Weak.** A rule warning above ₹20,000 always returns the money. Smaller payments can pass |
+| Victim tricked into paying from their own phone | **Partly.** The app asks if someone is telling them to pay, and large unusual payments wait. A coached victim can still say no |
 | Splitting money into small payments | **Partly.** Rolling limits and pattern rules. In testing, 2 of 8 such cases were credited |
 | Double tap, lost connection, app closed while paying | **Built and tested.** One request key gives one payment |
-| Reviewer or model outage | **Built.** Money is returned, which can inconvenience honest users |
-| Honest payment from a new phone | **Too strict.** It is returned. A real app should ask the sender to confirm again |
-| Money already sent to a scammer | **Not possible here.** In India, call 1930 or use cybercrime.gov.in quickly |
+| AI service outage | **Built.** Ordinary payments continue on fixed rules |
+| Honest payment from a new phone | **Built in the simulator.** Password check and a ₹5,000 daily limit |
+| Honest large payment, such as a fee or deposit | **Built.** Explained, confirmed and delayed instead of refused |
+| Money already sent to a scammer | **Guidance only.** Shows how to reach 1930, the bank and cybercrime.gov.in, with the details ready. It cannot recall money |
 
 ## What must happen before real use
 
@@ -30,7 +31,7 @@ These cannot be solved in this repository.
 4. **Privacy.** Payment facts go to outside AI providers. Real customer data needs consent, a contract and a review under India's data protection law, or models hosted by the partner.
 5. **Verified shop registration**, and a way for a shop to update its account safely.
 6. **Independent security testing**, individual staff logins with a second factor, audit records that cannot be altered, and people on call.
-7. **Scale.** One server, one database file and one screening model. It admits eight unsettled payments at a time. UPI needs answers in seconds, and a reviewed payment takes about 30 to 50.
+7. **Scale.** One server, one database file and one screening model. It admits eight unsettled payments at a time. UPI needs answers in seconds. Payments that need reviewers still take longer.
 8. **A complaints route** with a person who can overturn a decision.
 9. **Trials with real shopkeepers and customers**, including people who do not read, and native speakers checking every message.
 

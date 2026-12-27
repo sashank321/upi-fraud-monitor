@@ -66,11 +66,29 @@ The mistakes above led to this work, finished on 26 December 2026.
 
 **Added on 27 December:** a separate offline [counter check](COUNTER-CHECK.md) that works with real UPI codes, published at <https://sashank321.github.io/counter-check/>. Testing changed it twice. The first version could miss a fake placed beside a genuine code, and a step meant to help in dark rooms made reading worse.
 
+## 6. The full audit
+
+On 27 December every screen was used as a payer, a shopkeeper and a first-time visitor. It found problems the earlier work had missed.
+
+| Found | Changed |
+| --- | --- |
+| A returned payment gave no reason | Each one now says why and what to do |
+| Honest people waited for reviewers who always agreed | Reviewers run only when there is a concern. Accuracy on 160 test payments is unchanged |
+| Large honest payments and new phones were refused | They are explained, confirmed, limited or delayed |
+| An AI outage stopped ordinary payments | Fixed rules carry on |
+| No help for someone already scammed | A page with steps, voice and the details to give |
+| The page stayed blank for 15 seconds on a slow connection | About 6 seconds, with a message while loading |
+| Shops with ten payments a day were never warned | Found within about a day in simulation |
+| Results on screen were out of date | Replaced with the current comparison |
+| The payer's screens were only in English | English, Hindi and Telugu |
+
+Testing also caught new mistakes before release. Reporting a scam during the waiting period crashed at first.
+
 ## 6. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 
-1. **Next in the code:** ask the sender to confirm a payment from a new phone instead of returning it. Translate the rest of the app.
+1. **Next in the code:** translate sign-in and settings, and let several shops and payers use the simulator at once.
 2. **Next with people:** show the shopkeeper screen to two or three real vendors. Have native speakers check the Hindi and Telugu. Change the design based on what confuses them.
 3. **First real trial:** the counter check with two or three shops. It needs no AI, bank or payment data. The quiet-payment warning can follow, but it needs the shop's payment records, which only its bank or payment provider can supply.
 4. **Only with a licensed partner:** real payment data, silent testing beside live payments, a privacy and security review, and legal advice on holding payments.

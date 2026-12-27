@@ -33,15 +33,24 @@ A second run used a fresh seed with the same scenario generator and forced a 99%
 
 These scenarios informed policy development. Their labels are synthetic and separate traffic patterns more cleanly than real merchants may. The checkpoint was offline. New evidence can change live model responses, latency, reviewer workload and final outcomes. Validate with a time-separated dataset that includes genuine merchant rushes and independently confirmed fraud before deciding on deployment.
 
-## Releasing a held payment
+## Who decides
 
-A held payment is released only with all six assessments, the coordinator’s support, fewer than two specialist objections and no sender report. The sender then has the usual cancellation window. A recorded warning sends a payment to review. The panel may clear it up to ₹20,000, the largest amount it was tested on. Above that, a warned payment is returned. In a check without this limit, the panel released ₹90,000 to a new recipient despite three warnings, because the device and account looked clean. A person tricked into paying from their own phone produces the same evidence.
+1. **Rules** look for unusual amounts, bursts and concerns about the phone or the recipient account.
+2. **The payer** is asked before an unusual payment. A warning alone is resolved by their answer. Above ₹20,000 the payment also waits before credit.
+3. **Six reviewers** run only when there is a concern: a scam report, a recipient account under 30 days old on a first payment, QR codes confirmed as swapped by two shops, or an unconfirmed new phone. The payer's answer cannot clear these.
+4. **A sender's scam report** always returns the money.
 
-A device the sender has not used, a scam report on the recipient account, or a first payment to an account under 30 days old also sends a payment to review, including small ones. These concerns do not decide the outcome by themselves.
+Laya's opinion is recorded and never decides.
 
-Laya still gives a final choice, which is stored and shown as advice. It previously needed 70% confidence to release. In a check on 23 December 2026 with 36 held synthetic payments, that confidence barely responded to the reviewers and did not separate ordinary from risky payments. With six simulated approvals the median settle probability was 0.68 for ordinary payments and 0.69 for risky ones, and the old rule would have released 6 of 18 ordinary and 9 of 18 risky payments. If Laya cannot answer, the reservation is still returned.
+## Why it changed
 
-In the archived synthetic cases, all 176 risky holds had a recorded warning and none of the 18 ordinary holds did. Real fraud will not separate this cleanly. The outcome of a held payment now depends on the reviewers.
+- **Reviewers added delay without changing outcomes.** On 69 unseen held payments without a concern, they released all 69, usually after 30 to 50 seconds including the cancellation window.
+- **Laya did not separate risky from ordinary payments.** With six simulated approvals its median settle probability was 0.68 for ordinary payments and 0.69 for risky ones. It held all 78 unfamiliar payments it screened without a rule warning, 26 of them ordinary.
+- **An AI outage stopped honest payments.** Every payment of ₹250 or more was returned when Laya was down.
+- **Large honest payments were always refused.** Fees, deposits and hospital bills are often far above the usual amount.
+- **A tricked payer leaves ordinary evidence.** Only they know whether someone is telling them to pay.
+
+A person under pressure may still answer that it is their own choice. The waiting period and the plain warnings are meant to help, and only a trial with real people can show whether they do.
 
 ## Reproduction
 
