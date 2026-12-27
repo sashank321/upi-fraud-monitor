@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { cleanAddress, judge, readCode } from "./code.mjs";
 import { findCodes, WAYS } from "./scan.mjs";
-import { addCheck, addCode, dayStatus, lastDays, load, removeCode, save } from "./store.mjs";
+import { addCheck, addCode, dayStatus, lastDays, load, reminderLink, removeCode, save } from "./store.mjs";
 import { fill, languages } from "./words.mjs";
 
 const PHOTO_AGE = 3 * 60 * 1000;
@@ -31,6 +31,7 @@ function Scanner({ words, onRead, onBack }) {
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState("");
   const [slow, setSlow] = useState(false);
+  const [reading, setReading] = useState(false);
   useEffect(() => {
     let stream;
     let timer;
@@ -70,16 +71,21 @@ function Scanner({ words, onRead, onBack }) {
     if (!file) return;
     // An old gallery photo would say nothing about the counter today.
     if (Math.abs(Date.now() - file.lastModified) > PHOTO_AGE) return setError(words.oldPhoto);
+    setError("");
+    setReading(true);
+    // Let the message appear before the phone gets busy.
+    await new Promise((done) => setTimeout(done, 60));
     try {
       const image = await createImageBitmap(file);
       const texts = await findCodes(image, image.width, image.height);
       image.close();
       if (texts.length) onRead(texts); else setError(words.noCode);
     } catch { setError(words.noCode); }
+    finally { setReading(false); }
   }
   return <section className="scanner"><h1>{words.camera}</h1>
     {blocked ? <p className="note warn" role="alert">{words.noCamera}</p> : <div className="view"><video ref={video} muted playsInline aria-label={words.camera} /><span aria-hidden="true" /></div>}
-    {error ? <p className="note warn" role="alert">{error}</p> : slow && !blocked && <p className="note" role="status">{words.light}</p>}
+    {reading ? <p className="note" role="status">⏳ {words.reading}</p> : error ? <p className="note warn" role="alert">{error}</p> : slow && !blocked && <p className="note" role="status">{words.light}</p>}
     <label className="button plain">📷 {words.photo}<input type="file" accept="image/*" capture="environment" onChange={photo} /></label>
     <button type="button" className="plain" onClick={onBack}>← {words.back}</button></section>;
 }
@@ -151,6 +157,7 @@ function App() {
         <button type="button" className="big" onClick={() => setScreen("check")}>🔍 {words.check}</button>
         <div className="week"><p>{words.week}</p><ol>{lastDays(data).map((item) => <li key={item.day} className={item.state}><span className="hidden">{item.day} {words[{ none: "dayNone", done: "dayDone", danger: "dayDanger" }[item.state]]}</span>
           <span aria-hidden="true">{{ none: "–", done: "✓", danger: "✕" }[item.state]}</span></li>)}</ol></div>
+        <a className="button plain" href={reminderLink(words.remindTitle)} target="_blank" rel="noopener noreferrer">⏰ {words.remind}</a>
         <button type="button" className="plain" onClick={() => setScreen("codes")}>▣ {words.codes} ({data.codes.length})</button></>}
       <p className="small">🔒 {words.private}</p></section>}
     {screen === "source" && <section><h1 ref={heading} tabIndex={-1}>{words.start}</h1><p className="note warn">⚠ {words.source}</p><p className="lead">{words.source2}</p>{listen}

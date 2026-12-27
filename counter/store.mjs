@@ -47,6 +47,15 @@ export function dayStatus(data, now = Date.now()) {
   return { state: !last ? "due" : !last.good ? "danger" : seen.size ? "done" : "due", seen: seen.size, total: saved.size };
 }
 
+/* Opens the phone's calendar with a daily reminder. It carries no shop details. */
+export function reminderLink(title, now = Date.now()) {
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = today(tomorrow.getTime()).replaceAll("-", "");
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: title,
+    dates: `${day}T080000/${day}T081000`, ctz: "Asia/Kolkata", recur: "RRULE:FREQ=DAILY" });
+}
+
 export const lastDays = (data, count = 7, now = Date.now()) => Array.from({ length: count }, (_, index) => {
   const date = new Date(now);
   date.setHours(12, 0, 0, 0);

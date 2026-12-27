@@ -15,7 +15,7 @@ export const languages = {
     again: "Scan again", back: "Back", codes: "My codes", add: "Add another code", remove: "Remove", sure: "Remove this code?", full: "You can save 12 codes.",
     camera: "Point the camera at the code", noCamera: "The camera cannot open. Allow the camera, or take a photo now.", photo: "Take a photo", oldPhoto: "This is an old photo. Take a new one now.",
     noCode: "No code found. Go closer, avoid shine, and try again.", light: "Go closer. Avoid shine and shadow.", noVoice: "This phone has no voice for this language. Ask someone to read this.",
-    noSave: "This phone could not save. Turn off private browsing and try again.", private: "Your codes stay on this phone. Nothing is sent.", week: "Last 7 days", dayNone: "Not checked", dayDone: "Checked", dayDanger: "Wrong code found",
+    noSave: "This phone could not save. Turn off private browsing and try again.", private: "Your codes stay on this phone. Nothing is sent.", remind: "Remind me every morning", remindTitle: "Check the QR code on my counter", reading: "Reading the photo…", week: "Last 7 days", dayNone: "Not checked", dayDone: "Checked", dayDanger: "Wrong code found",
     type: "Type my UPI ID instead", badId: "This UPI ID is not complete.", already: "This code is already saved.", fixed: "This code asks for a fixed amount: ₹{amount}." },
   hi: { label: "हिन्दी", voice: "hi-IN", title: "काउंटर जाँच", listen: "सुनिए",
     intro: "ठग आपके QR कोड पर अपना कोड चिपका देते हैं। हर सुबह अपना काउंटर जाँचिए।",
@@ -32,7 +32,7 @@ export const languages = {
     again: "फिर स्कैन करें", back: "वापस", codes: "मेरे कोड", add: "एक और कोड जोड़ें", remove: "हटाएँ", sure: "यह कोड हटाना है?", full: "आप 12 कोड सेव कर सकते हैं।",
     camera: "कैमरा कोड के सामने रखिए", noCamera: "कैमरा नहीं खुला। कैमरे की अनुमति दीजिए या अभी फ़ोटो लीजिए।", photo: "फ़ोटो लें", oldPhoto: "यह पुरानी फ़ोटो है। अभी नई फ़ोटो लीजिए।",
     noCode: "कोड नहीं मिला। पास जाइए, चमक से बचिए और फिर कोशिश कीजिए।", light: "पास जाइए। चमक और परछाईं से बचिए।", noVoice: "इस फ़ोन में इस भाषा की आवाज़ नहीं है। किसी से पढ़वा लीजिए।",
-    noSave: "फ़ोन में सेव नहीं हुआ। प्राइवेट ब्राउज़िंग बंद करके फिर कोशिश कीजिए।", private: "आपके कोड इसी फ़ोन में रहते हैं। कुछ भी बाहर नहीं जाता।", week: "पिछले 7 दिन", dayNone: "जाँच नहीं हुई", dayDone: "जाँच हुई", dayDanger: "गलत कोड मिला",
+    noSave: "फ़ोन में सेव नहीं हुआ। प्राइवेट ब्राउज़िंग बंद करके फिर कोशिश कीजिए।", private: "आपके कोड इसी फ़ोन में रहते हैं। कुछ भी बाहर नहीं जाता।", remind: "मुझे हर सुबह याद दिलाएँ", remindTitle: "अपने काउंटर का QR कोड जाँचिए", reading: "फ़ोटो पढ़ी जा रही है…", week: "पिछले 7 दिन", dayNone: "जाँच नहीं हुई", dayDone: "जाँच हुई", dayDanger: "गलत कोड मिला",
     type: "UPI ID लिखें", badId: "यह UPI ID पूरी नहीं है।", already: "यह कोड पहले से सेव है।", fixed: "यह कोड तय रकम माँगता है: ₹{amount}।" },
   te: { label: "తెలుగు", voice: "te-IN", title: "కౌంటర్ తనిఖీ", listen: "వినండి",
     intro: "మోసగాళ్లు మీ QR కోడ్ మీద వారి కోడ్ అంటిస్తారు. ప్రతి ఉదయం మీ కౌంటర్ తనిఖీ చేయండి.",
@@ -49,7 +49,7 @@ export const languages = {
     again: "మళ్లీ స్కాన్ చేయండి", back: "వెనక్కి", codes: "నా కోడ్‌లు", add: "ఇంకో కోడ్ చేర్చండి", remove: "తీసేయండి", sure: "ఈ కోడ్ తీసేయాలా?", full: "మీరు 12 కోడ్‌లు సేవ్ చేయవచ్చు.",
     camera: "కెమెరాను కోడ్ వైపు పెట్టండి", noCamera: "కెమెరా తెరవలేదు. కెమెరాకు అనుమతి ఇవ్వండి లేదా ఇప్పుడే ఫోటో తీయండి.", photo: "ఫోటో తీయండి", oldPhoto: "ఇది పాత ఫోటో. ఇప్పుడే కొత్తది తీయండి.",
     noCode: "కోడ్ కనబడలేదు. దగ్గరకు వెళ్లండి, మెరుపు లేకుండా మళ్లీ ప్రయత్నించండి.", light: "దగ్గరకు వెళ్లండి. మెరుపు, నీడ లేకుండా చూడండి.", noVoice: "ఈ ఫోన్‌లో ఈ భాష వాయిస్ లేదు. ఎవరినైనా చదవమని అడగండి.",
-    noSave: "ఫోన్‌లో సేవ్ కాలేదు. ప్రైవేట్ బ్రౌజింగ్ ఆపి మళ్లీ ప్రయత్నించండి.", private: "మీ కోడ్‌లు ఈ ఫోన్‌లోనే ఉంటాయి. ఏదీ బయటకు వెళ్లదు.", week: "గత 7 రోజులు", dayNone: "తనిఖీ లేదు", dayDone: "తనిఖీ అయింది", dayDanger: "తప్పు కోడ్ దొరికింది",
+    noSave: "ఫోన్‌లో సేవ్ కాలేదు. ప్రైవేట్ బ్రౌజింగ్ ఆపి మళ్లీ ప్రయత్నించండి.", private: "మీ కోడ్‌లు ఈ ఫోన్‌లోనే ఉంటాయి. ఏదీ బయటకు వెళ్లదు.", remind: "ప్రతి ఉదయం గుర్తు చేయండి", remindTitle: "మీ కౌంటర్ QR కోడ్ తనిఖీ చేయండి", reading: "ఫోటో చదువుతోంది…", week: "గత 7 రోజులు", dayNone: "తనిఖీ లేదు", dayDone: "తనిఖీ అయింది", dayDanger: "తప్పు కోడ్ దొరికింది",
     type: "UPI ID టైప్ చేయండి", badId: "ఈ UPI ID పూర్తిగా లేదు.", already: "ఈ కోడ్ ఇప్పటికే సేవ్ అయింది.", fixed: "ఈ కోడ్ నిర్ణీత మొత్తం అడుగుతుంది: ₹{amount}." },
 };
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crc16, judge, readCode } from "./code.mjs";
-import { addCheck, addCode, dayStatus, lastDays, load, removeCode, save } from "./store.mjs";
+import { addCheck, addCode, dayStatus, lastDays, load, reminderLink, removeCode, save } from "./store.mjs";
 
 const reason = (text) => { try { readCode(text); return "accepted"; } catch (error) { return error.reason; } };
 const field = (tag, value) => tag + String(value.length).padStart(2, "0") + value;
@@ -69,6 +69,14 @@ test("a day is safe only after a good check with no later danger", () => {
   assert.deepEqual(lastDays(data, 2, noon + 86400000).map((item) => item.state), ["danger", "none"]);
   assert.equal(dayStatus(removeCode(data, "a@b1"), noon).seen, 1);
   assert.equal(addCheck(data, { verdict: "good", address: "a@b1" }, noon + 90 * 86400000).checks.length, 1);
+});
+
+test("the reminder starts tomorrow, even across a year end, and holds no shop details", () => {
+  const link = new URL(reminderLink("Check & scan", new Date(2026, 11, 31, 22).getTime()));
+  assert.equal(link.host, "calendar.google.com");
+  assert.equal(link.searchParams.get("dates"), "20270101T080000/20270101T081000");
+  assert.equal(link.searchParams.get("text"), "Check & scan");
+  assert.equal([...link.searchParams.keys()].sort().join(), "action,ctz,dates,recur,text");
 });
 
 test("damaged or missing storage never crashes the shopkeeper's screen", () => {
