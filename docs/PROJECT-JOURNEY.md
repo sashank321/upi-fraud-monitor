@@ -64,7 +64,7 @@ The mistakes above led to this work, finished on 26 December 2026.
 
 **Still weak:** the warning does not help shops with about ten payments a day, and it usually misses a swap of only some codes. Those shops depend on the counter check and spoken payments.
 
-**Added on 27 December:** a separate offline [counter check](COUNTER-CHECK.md) that works with real UPI codes. Testing changed it twice. The first version could miss a fake placed beside a genuine code, and a step meant to help in dark rooms made reading worse.
+**Added on 27 December:** a separate offline [counter check](COUNTER-CHECK.md) that works with real UPI codes, published at <https://sashank321.github.io/counter-check/>. Testing changed it twice. The first version could miss a fake placed beside a genuine code, and a step meant to help in dark rooms made reading worse.
 
 ## 6. Direction from here
 

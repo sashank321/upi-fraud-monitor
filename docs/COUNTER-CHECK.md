@@ -2,6 +2,8 @@
 
 A small phone app for shopkeepers. It answers one question each morning: **is the QR code on my counter still mine?**
 
+**Open it on a phone:** <https://sashank321.github.io/counter-check/>
+
 It works with real UPI and Bharat QR codes and without internet after the first visit. It has no login, no server and no AI. It never touches money. Saved codes stay on the phone, and the page is blocked from sending data anywhere.
 
 ## How a shopkeeper uses it
@@ -44,7 +46,11 @@ npm run build:counter
 python -m http.server 8090 --bind 127.0.0.1 --directory counter/dist
 ```
 
-Open `http://127.0.0.1:8090`. Phones allow the camera only over HTTPS, so a trial needs `counter/dist` on any static HTTPS host. The folder contains no private data.
+Open `http://127.0.0.1:8090`. Phones allow the camera only over HTTPS, so use the public link for a trial.
+
+## Publish an update
+
+The public page is a built copy in [sashank321/counter-check](https://github.com/sashank321/counter-check), served by GitHub Pages. Run `npm run build:counter`, copy the contents of `counter/dist` over that repository's files, then commit and push. Phones pick up the new version the next time the app is opened with internet, and use it from the opening after that. Saved codes are kept.
 
 Run `npm run test:counter` for the rules. `node tests/browser_counter.cjs` needs Playwright and Chrome. Set `QR_CAMERA=1` with ffmpeg installed to include simulated video.
 
