@@ -10,6 +10,7 @@
 | Fake payment screenshot shown to a shopkeeper | **Built.** Reference check and spoken credits |
 | "Scan this to receive money", collect requests | **Built.** Rejected, with a spoken reminder that scanning only sends money |
 | Shop does not notice that payments stopped | **Built, tested on invented shops.** Finds a full swap within about a day at ten payments a day. Usually misses a partial swap |
+| Only some codes are swapped, or the owner's phone is away | **Built in the simulator.** A daily shop sign and helper phones. Real payment apps would have to show the sign |
 | Low literacy, different languages | **Mostly.** Paying, shop and QR screens use symbols and voice in three languages. Sign-in, settings and bank screens are in English |
 | Stolen phone or account takeover | **Simulated evidence only.** Needs real device data |
 | Mule accounts and accounts with scam reports | **Simulated evidence only.** Needs bank or national fraud data |

@@ -17,6 +17,19 @@ This comes first, because it works whichever app the customer uses.
 
 The whole card is shown and spoken in English, Hindi or Telugu. Dangers repeat every two minutes while voice is on.
 
+## The daily shop sign
+
+Each shop gets a picture and a number, such as an apple and 81. It changes every day and nobody has to choose it. A customer sees the sign of the account they paid, and only after the money arrives.
+
+- **Same sign:** the money reached this shop today.
+- **Different sign:** the money went to someone else. One button opens the counter check.
+
+The owner's own phone comes first. The sign is for when it is away, busy or offline. The [research page](UPI-FRAUD-RESEARCH.md) explains the study behind it, the measurements and the limits.
+
+## Helper phones
+
+An owner can add up to five phones for family or workers. Each needs a six-digit code that works once for ten minutes. A helper hears payments arrive, sees warnings and can check the counter. They cannot see the balance or daily total, and cannot send money. The owner can remove a phone at once, and access ends after 30 days.
+
 ## Protection for a customer using this app
 
 The server compares the account behind a scanned code with the shop's registered accounts. A mismatch cannot be paid. At an unlisted place, the app shows the real account name and asks the shopkeeper to confirm it. Collect requests, websites, repeated fields and look-alike letters are refused.
@@ -35,7 +48,7 @@ Measured with `tests/evaluate_quiet_shop.py` on 360 invented shops that were not
 | 150 | 0 of 420 | 60 of 60 | 60 | 3 hours | 9 of 60 |
 
 - **Very small shops learn late.** At five payments a day the warning takes about two days and misses some shops. They still need the counter check and spoken payments.
-- **It usually misses a partial swap,** such as one of two codes on the counter.
+- **It usually misses a partial swap,** such as one of two codes on the counter. The daily shop sign below is meant to cover this.
 - It needs ten days of history and allows for a regular weekly holiday. An unplanned closure or a network failure can still cause a false alarm.
 
 The shops are invented, with random daily swings. Real shops will differ.

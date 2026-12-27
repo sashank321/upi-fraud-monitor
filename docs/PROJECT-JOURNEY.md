@@ -84,7 +84,17 @@ On 27 December every screen was used as a payer, a shopkeeper and a first-time v
 
 Testing also caught new mistakes before release. Reporting a scam during the waiting period crashed at first.
 
-## 6. Direction from here
+## 7. Learning from published studies
+
+Later the same day, eleven papers and reports on UPI, payment fraud and AI agents were checked for ideas that serve small shops. [The full table](UPI-FRAUD-RESEARCH.md) lists each one.
+
+- **Added:** the daily shop sign, helper phones, "Save for later", clearer ways to stop, warnings on new and reported recipients, and spoken practice.
+- **Rejected after testing:** a green trusted badge, which would have sat on more risky payments than ordinary ones, and replacing six reviewers with one, which made more mistakes.
+- **Not attempted:** mule-account signals, because they need real bank records.
+
+Testing caught one bug before release. The "new to you" warning first counted payments made by other people.
+
+## 8. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 

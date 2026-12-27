@@ -11,6 +11,7 @@ It works with real UPI and Bharat QR codes and without internet after the first 
 1. **Save once.** Scan the code from the shop's own payment app, shown on another phone. The app warns against scanning the counter sticker, because it may already be changed. Confirm the UPI ID, then receive ₹1 to be sure. Save every code the shop displays.
 2. **Check every morning.** Point the phone at each code. A green tick means it is yours. A red cross means remove it, with steps and a button to call 1930.
 3. **Set a reminder.** One button opens the phone's calendar with a daily 8 am entry. It contains no shop details.
+4. **Practise.** Six short spoken stories, three scams and three genuine, with the answer straight away.
 
 Every message is shown in English, Hindi or Telugu, and spoken if the phone has that voice.
 

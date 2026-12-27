@@ -114,6 +114,22 @@ The panel again beat the points rule (12 better, 1 worse, p = 0.003). Across bot
 
 Across both runs, reviewers released all 69 held payments that had no phone or account concern. The app no longer sends those to them. It asks the payer instead, and accuracy on these 160 payments is unchanged at 133 correct. Reviewers still handle payments with a concern.
 
+## One reviewer against six
+
+An [ACL 2024 paper](https://aclanthology.org/2024.acl-long.331) reports that one model with strong prompts nearly matches multi-agent discussion. This was tested on the 80 unseen payments with a phone or account concern, using the coordinator's model, all the facts and four worked examples.
+
+| Version | Risky returned | Ordinary released | Correct |
+| --- | ---: | ---: | ---: |
+| Six reviewers | 64 of 66 | 3 of 14 | 67 of 80 |
+| One reviewer | 47 of 66 | 5 of 14 | 52 of 80 |
+| Always return, no AI | 66 of 66 | 0 of 14 | 66 of 80 |
+
+- **Six separate roles did better than one reviewer** (exact paired p = 0.01). The single reviewer often accepted a new phone because the recipient was familiar, which is how an account takeover looks.
+- **The panel barely beats having no AI.** Its value is the explanation and the few ordinary payments it releases.
+- Only one prompt was tried, and its fourth example may have encouraged that mistake. It was not adjusted afterwards, because that would tune it to these payments.
+
+Repeat it with `python tests/compare_single_reviewer.py run`. It needs the hosted model keys and the saved results of experiment 2.
+
 ## Were the new roles different?
 
 Average pairwise agreement fell from 84% to 66%, and unanimous panels from 60% to 16%. The recipient and device reviewers were the most useful: an objection from either one stopped 32 risky and 6 ordinary payments. The behaviour analyst objected to 29 of 37 ordinary payments, because the amounts in these scenarios are unusual by design. The advocates mainly provide a readable explanation.

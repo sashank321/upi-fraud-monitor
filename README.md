@@ -14,6 +14,9 @@ A working prototype that shows how to protect people from UPI payment scams in I
 - **Slows large, unusual payments instead of refusing them.** They wait before credit and can be cancelled or reported.
 - **Catches swapped shop QR codes.** A code that belongs to someone else cannot be paid here, and the shopkeeper can check their own counter.
 - **Notices when a shop's payments stop,** whichever app customers use.
+- **Gives each shop a daily sign.** A customer's paid screen shows the shop's picture and number for today. A different sign means the money went to someone else. [See it](docs/images/shop-sign.png)
+- **Lets a family member or worker help.** Their phone hears payments arrive but never shows the balance.
+- **Teaches by practice.** Six short spoken stories, half of them genuine, for shops and payers.
 - **Explains every returned payment,** and shows what to do if money has already gone to a scammer.
 - **Works in English, Hindi and Telugu,** with voice where the phone supports it.
 
@@ -31,7 +34,7 @@ On 160 invented payments that were not used for tuning:
 
 **Better evidence helped. More AI did not.** The reviewers now run only when there is a concern about the phone or the recipient account, where they explain the decision. The evidence is invented and largely drives these numbers. [Method and limits](docs/PIPELINE-COMPARISON.md)
 
-In a separate simulation, the payments-stopped warning found a fully swapped code within three days at 59 of 60 shops with ten payments a day, and usually missed a swap that took only half the payments. [Details](docs/QR-SAFETY.md)
+In a separate simulation, the payments-stopped warning found a fully swapped code within three days at 59 of 60 shops with ten payments a day, and usually missed a swap that took only half the payments. The daily sign is meant to cover that gap. [Details](docs/QR-SAFETY.md)
 
 ## Run it
 
@@ -64,6 +67,7 @@ Open <http://127.0.0.1:8000> and sign in as `bank` with the password from `data/
 | [Real-world readiness](docs/REAL-WORLD-READINESS.md) | What is missing before real use |
 | [Counter check](docs/COUNTER-CHECK.md) | The phone app and a guide for trying it with shopkeepers |
 | [Using the simulator](docs/USING-THE-SIMULATOR.md) | Every screen, setting and developer command |
+| [Research](docs/UPI-FRAUD-RESEARCH.md) | The studies behind the design, and which ideas failed our tests |
 | [How decisions are made](docs/PAYMENT-FLOW.md) | Payment flow, rules and reviewers |
 
 ## Test it
