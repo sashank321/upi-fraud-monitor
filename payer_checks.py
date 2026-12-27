@@ -48,6 +48,29 @@ def payer_facts(evidence, amount):
     return facts
 
 
+def bank_note(case):
+    """The recorded facts in plain words, danger first. No AI, so it cannot invent anything."""
+    context, history = case.get("context") or {}, case["sender_history"]
+    account, device = context.get("recipient_account", {}), context.get("device", {})
+    reports, age = account.get("scam_reports_90d", 0), account.get("age_days")
+    usual, earlier = history.get("recipient_median_paise") or history.get("median_paise"), history.get("recipient_prior_payments") or 0
+    young = age is not None and age < 30
+    danger, normal = [], []
+    if account.get("shops_confirming_swapped_qr", 0) >= 2:
+        danger.append(f"{account['shops_confirming_swapped_qr']} shops found this account's QR code pasted over their own")
+    if reports:
+        danger.append(f"{reports} {'person' if reports == 1 else 'people'} reported the recipient as a scam in the last 90 days")
+    if age is not None:
+        (danger if young else normal).append(f"the recipient account is {age} {'day' if age == 1 else 'days'} old" if age < 730 else f"the recipient account is {age // 365} years old")
+    if device:
+        (normal if device.get("recognised") else danger).append("the sender's phone is known" if device.get("recognised") else "the sender's phone was never used before")
+    if usual:
+        times = case["amount"] / usual
+        (danger if times >= 3 else normal).append(f"the amount is {times:.1f} times the usual ₹{usual / 100:,.0f}")
+    normal.append(f"the sender paid this person {earlier} {'time' if earlier == 1 else 'times'} before") if earlier else danger.append("the sender has never paid this person before")
+    return " ".join(f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal)) if items)
+
+
 def confirm(db, evidence, amount, now, answers, device_confirmed):
     """Ask before reserving money. `answers` is None for internal callers, which skip the questions."""
     facts = payer_facts(evidence, amount)

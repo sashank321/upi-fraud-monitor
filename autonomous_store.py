@@ -229,7 +229,10 @@ class AutonomousStore(Store):
             return transfer_id, token
 
     def dialogue(self, transfer_id):
-        return self.investigation_case(transfer_id, include_journal=True, include_turns=True)
+        case = self.investigation_case(transfer_id, include_journal=True, include_turns=True)
+        if case and case.get("sender_history"):
+            case["bank_note"] = payer_checks.bank_note(case)
+        return case
 
     @staticmethod
     def insert_turn(db, transfer_id, turn, now):

@@ -134,3 +134,5 @@ summary { min-height: 40px; padding-block: 9px; }
 .helper-code-input { font-size: 1.8rem !important; letter-spacing: .2em; text-align: center; }
 .helper-where { display: grid; gap: 4px; margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--accent-dark); color: #fff; }
 .shop-voice[aria-pressed="true"], .shop-voice[aria-pressed="true"]:hover:enabled { background: var(--accent-dark); color: #fff; }
+.bank-note { border: 2px solid var(--accent); }
+.bank-note p { font-size: 1.05rem; }

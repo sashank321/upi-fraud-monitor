@@ -41,6 +41,13 @@ class PayerCheckTest(unittest.TestCase):
         self.assertEqual(self.store.view("sender")["account"], {**self.store.view("sender")["account"], "available": 10000000, "reserved": 0})
         return caught.exception.details["needs"], [fact["code"] for fact in caught.exception.details["facts"]]
 
+    def test_only_the_bank_reads_the_short_note(self):
+        reference = self.pay("new-recipient", 45000, answers={"own_choice": True}, scenario="reported_account")
+        note = self.store.dialogue(reference)["bank_note"]
+        self.assertTrue(note.startswith("Danger signs: 3 people reported the recipient as a scam in the last 90 days"))
+        for view in (self.store.view("sender"), self.store.view("receiver", "new-recipient")):
+            self.assertNotIn("Danger signs", str(view))
+
     def test_ordinary_payments_are_never_interrupted(self):
         for key, payee, amount in (("tea", "canteen", 4000), ("lunch", "canteen", 45000), ("first", "rent", 90000)):
             with self.subTest(key=key):

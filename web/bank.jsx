@@ -126,6 +126,7 @@ function CaseEvidence({ detail }) {
   const priorWindows = traffic?.same_half_hour_previous_7_days;
   const reasons = [...(screen?.assessment?.risk_reasons || []), ...(screen?.assessment?.context_concerns || [])];
   return <div className="case-evidence">
+    {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.split(/(?=Looks normal:)/).map((line) => <p key={line}>{line.trim()}</p>)}</div>}
     <ScreeningRisk risk={screen?.assessment?.risk} />
     <ContextEvidence context={detail.context} />
     <SenderCheck check={detail.sender_check} />
