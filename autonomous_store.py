@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import payer_checks
 import qr_safety
+import shop_helpers
 from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
 from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
                       PaymentError, Store, safety_reasons, validate_signals)
@@ -34,6 +35,7 @@ class AutonomousStore(Store):
         super().__init__(path)
         with self.transaction() as db:
             qr_safety.install(db)
+            shop_helpers.install(db)
 
     def queue_status(self):
         with self.connection() as db:

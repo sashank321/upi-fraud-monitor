@@ -2,6 +2,7 @@ import argparse
 from functools import lru_cache, partial
 import gzip
 from hashlib import sha256
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 import json
@@ -15,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from autonomous_store import AutonomousStore
 import qr_safety
+import shop_helpers
 from demo_auth import ACCOUNTS, DemoAuth
 from hosted_agent import HostedModel
 from laya_decisions import LayaDecisionEngine, SHADOW_POLICY
@@ -44,7 +46,7 @@ def asset(filename):
     return pack(path, path.stat().st_mtime_ns)
 
 
-VIEWS = {"/login", "/sender", "/receiver", "/bank", "/guide"}
+VIEWS = {"/login", "/sender", "/receiver", "/bank", "/guide", "/helper"}
 PRIVATE_VIEWS = {"/sender", "/receiver", "/bank"}
 
 
@@ -144,6 +146,24 @@ class Handler(BaseHTTPRequestHandler):
             raise PaymentError("This interface requires a different demo account.", 403)
         return user
 
+    def helper(self, required=True):
+        """A helper's phone holds its own key. It opens no account and cannot send money."""
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie") or "").get(self.helper_cookie)
+        except CookieError:
+            cookie = None
+        person = shop_helpers.helper(self.store, cookie.value if cookie else None)
+        if person is None and required:
+            raise PaymentError("This phone is no longer a helper. Ask the shop owner for a new code.", 401)
+        return person
+
+    @property
+    def helper_cookie(self):
+        return "__Host-upi_helper" if self.pilot else "upi_helper"
+
+    def set_helper_cookie(self, token, seconds):
+        return f"{self.helper_cookie}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={seconds}" + ("; Secure" if self.pilot else "")
+
     def communication_models(self):
         return {
             "policy": ORCHESTRATION_POLICY if self.orchestrator else POLICY_VERSION,
@@ -192,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, self.store.review_feedback())
             elif url.path == "/api/sender":
                 self.identity("sender")
-                self.send_json(200, {**self.store.view("sender"), "retries_enabled": not self.pilot,
+                self.send_json(200, {**shop_helpers.add_payer_details(self.store, self.store.view("sender")), "retries_enabled": not self.pilot,
                                      "scenarios": [] if self.pilot else list(CONTEXT_SCENARIOS),
                                      "safety_options": SAFETY_SIGNALS, "shops": qr_safety.shops(self.store), "controls": self.store.controls(),
                                      "can_cancel": getattr(self.store, "autonomous", False)})
@@ -205,8 +225,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, receipt)
             elif url.path == "/api/receiver":
                 recipient = self.identity("receiver")["account"]
-                self.send_json(200, {**self.store.view("receiver", recipient),
-                                     "shop": qr_safety.shop_status(self.store, recipient), "demo": not self.pilot})
+                shop = qr_safety.shop_status(self.store, recipient)
+                self.send_json(200, {**self.store.view("receiver", recipient), "demo": not self.pilot,
+                                     "shop": shop and {**shop, **shop_helpers.shop_details(self.store, recipient)}})
+            elif url.path == "/api/helper":
+                person = self.helper(required=False)
+                self.send_json(200, {**shop_helpers.helper_view(self.store, person), "demo": not self.pilot} if person else {"joined": False})
             elif url.path == "/api/session":
                 self.send_json(200, {"user": self.auth.session(self.headers.get("Cookie")),
                                      "allow_remember": not self.pilot,
@@ -315,6 +339,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {})
             elif self.path == "/api/receiver/closed-today":
                 qr_safety.close_today(self.store, self.identity("receiver")["account"])
+                self.send_json(200, {})
+            elif self.path == "/api/receiver/helper-invite":
+                self.send_json(200, shop_helpers.invite(self.store, self.identity("receiver")["account"]))
+            elif self.path == "/api/receiver/helper-remove":
+                shop_helpers.remove(self.store, self.identity("receiver")["account"], data.get("id"))
+                self.send_json(200, {})
+            elif self.path == "/api/helper/join":
+                token = shop_helpers.join(self.store, data.get("code"), data.get("name"))
+                self.send_json(200, {}, Set_Cookie=self.set_helper_cookie(token, shop_helpers.HELPER_SECONDS))
+            elif self.path == "/api/helper/leave":
+                person = self.helper()
+                shop_helpers.remove(self.store, person["shop_id"], person["id"])
+                self.send_json(200, {}, Set_Cookie=self.set_helper_cookie("", 0))
+            elif self.path == "/api/helper/qr-check":
+                person = self.helper()
+                self.send_json(200, qr_safety.check(self.store, data.get("qr"), source="shop", scanner="helper:" + person["id"], shop=person["shop_id"]))
+            elif self.path == "/api/helper/qr-confirm":
+                qr_safety.confirm_counter(self.store, self.helper()["shop_id"], data.get("scan"))
                 self.send_json(200, {})
             elif self.path == "/api/sender/safety-reports":
                 self.identity("sender")
