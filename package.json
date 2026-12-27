@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "esbuild web/ui.jsx --bundle --minify --jsx=automatic --legal-comments=eof --outfile=web/ui.js"
+    "build": "esbuild web/ui.jsx --bundle --minify --jsx=automatic --legal-comments=eof --outfile=web/ui.js",
+    "build:counter": "node counter/build.mjs",
+    "test:counter": "node --test counter/counter.test.mjs"
   },
   "dependencies": {
     "jsqr": "1.4.0",

@@ -96,6 +96,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 - [Trained risk score, evaluation and limitations](RISK-SCORING.md)
 - [Comparison of rules, Laya and reviewers](PIPELINE-COMPARISON.md)
 - [Swapped QR code protection](QR-SAFETY.md)
+- [Counter check for real UPI codes, with a trial guide](COUNTER-CHECK.md)
 - [What is missing for real-world use](REAL-WORLD-READINESS.md)
 
 - [Payment architecture, usage scenarios and trade-offs](PAYMENT-FLOW.md)

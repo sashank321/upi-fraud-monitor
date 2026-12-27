@@ -6,7 +6,7 @@
 
 | Real problem | Status |
 | --- | --- |
-| Shop QR code replaced by a scammer's | **Built and tested in the simulator.** See [QR safety](QR-SAFETY.md) |
+| Shop QR code replaced by a scammer's | **A real-code [counter check](COUNTER-CHECK.md) is ready for a small supervised trial.** The payment-blocking part works only in the [simulator](QR-SAFETY.md) |
 | Fake payment screenshot shown to a shopkeeper | **Built.** Reference check and spoken credits |
 | "Scan this to receive money", collect requests | **Built.** Rejected, with a spoken reminder that scanning only sends money |
 | Shop does not notice that payments stopped | **Built, tested on invented shops.** Finds a full swap the same day at shops with about 40 or more payments a day. Weak for smaller shops |
@@ -36,4 +36,4 @@ These cannot be solved in this repository.
 
 ## A sensible next step
 
-Shop protection is the best part to pilot first. It needs no AI and moves no money. The counter check can be tried with a few shops that agree to register their codes. The payments-stopped warning also needs their payment records from a bank or provider. Measure how often a check is wrong, whether shopkeepers use it daily, and whether customers understand the warning.
+Shop protection is the best part to pilot first. It needs no AI and moves no money. The [counter check](COUNTER-CHECK.md) works with real codes and needs no registration, so it can be tried first. The payments-stopped warning also needs their payment records from a bank or provider. Measure how often a check is wrong, whether shopkeepers use it daily, and whether customers understand the warning.

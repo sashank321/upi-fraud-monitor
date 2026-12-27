@@ -6,3 +6,5 @@ data/
 node_modules/
 web/ui.js
 web/ui.css
+
+counter/dist/

@@ -1,6 +1,6 @@
 # Project journey
 
-What existed at the start, what changed and why, what went wrong, and where the project goes next. Last updated 26 December 2026.
+What existed at the start, what changed and why, what went wrong, and where the project goes next. Last updated 27 December 2026.
 
 All money, accounts and evidence in this project are simulated. [What is missing for real use](REAL-WORLD-READINESS.md)
 
@@ -64,13 +64,15 @@ The mistakes above led to this work, finished on 26 December 2026.
 
 **Still weak:** the warning does not help shops with about ten payments a day, and it usually misses a swap of only some codes. Those shops depend on the counter check and spoken payments.
 
+**Added on 27 December:** a separate offline [counter check](COUNTER-CHECK.md) that works with real UPI codes. Testing changed it twice. The first version could miss a fake placed beside a genuine code, and a step meant to help in dark rooms made reading worse.
+
 ## 6. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 
 1. **Next in the code:** ask the sender to confirm a payment from a new phone instead of returning it. Translate the rest of the app.
 2. **Next with people:** show the shopkeeper screen to two or three real vendors. Have native speakers check the Hindi and Telugu. Change the design based on what confuses them.
-3. **First real pilot:** the QR check and quiet-payment warning with a few shops that agree. Neither needs AI or moves money. The quiet-payment warning needs the shop's payment records, which only its bank or payment provider can supply.
+3. **First real trial:** the counter check with two or three shops. It needs no AI, bank or payment data. The quiet-payment warning can follow, but it needs the shop's payment records, which only its bank or payment provider can supply.
 4. **Only with a licensed partner:** real payment data, silent testing beside live payments, a privacy and security review, and legal advice on holding payments.
 
 The AI reviewers stay as a way to explain decisions. They should not decide on real money unless they clearly beat simple rules on confirmed real cases.
