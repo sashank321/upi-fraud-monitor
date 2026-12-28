@@ -136,7 +136,7 @@ summary { min-height: 40px; padding-block: 9px; }
 .shop-voice[aria-pressed="true"], .shop-voice[aria-pressed="true"]:hover:enabled { background: var(--accent-dark); color: #fff; }
 .bank-note { border: 2px solid var(--accent); }
 .bank-note p { font-size: 1.05rem; }
-.review-team { display: grid; gap: 12px; }
+.review-team { display: grid; gap: 12px; margin-top: 18px; }
 .review-team > * { margin: 0; }
 .review-team > button { justify-self: start; padding-inline: 20px; }
 .opinion-summary { padding: 14px 16px; border-left: 4px solid var(--accent); border-radius: 10px; background: #edf4ee; }

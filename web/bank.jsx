@@ -124,7 +124,7 @@ function CaseEvidence({ detail }) {
       <p>Previous seven days, starting yesterday — {priorWindows.join(" · ")}</p>
       <small>Each count covers the same 30 minutes. Zero means no activity was recorded. A recurring rush alone cannot verify this payment.</small>
     </div>}
-    {reasons.length > 0 && <div className="decision-reasons"><strong>{screen.decision === "hold" ? "Why it was held" : screen.decision === "clear" ? "What was unusual" : "Why it was returned"}</strong>
+    {reasons.length > 0 && <div className="decision-reasons"><strong>{screen.decision === "hold" ? "Why it was held" : "What the rules noticed"}</strong>
       <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></div>}
     {(screen || last) && <div className="decision-summary">
       <strong>{screen?.decision === "hold" ? "Decision by an earlier version" : "Decision by fixed rules"}</strong>
