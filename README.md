@@ -34,6 +34,8 @@ On 160 invented payments that were not used for tuning:
 
 **Better evidence helped. More AI did not.** So fixed rules decide every payment at once. Bank staff can ask six AI reviewers for a second opinion, which cannot change a decision or move money. The evidence is invented and largely drives these numbers. [Method and limits](docs/PIPELINE-COMPARISON.md)
 
+**Independent data then removed one of our rules.** On synthetic data from the Reserve Bank Innovation Hub, new accounts were no likelier to belong to scammers, so the app no longer returns payments to them. On our own payments the rules now stop 48 of 80 risky ones and return 11 of 80 ordinary ones. [Why we accepted that](docs/MULE-DATA.md)
+
 In a separate simulation, the payments-stopped warning found a fully swapped code within three days at 59 of 60 shops with ten payments a day, and usually missed a swap that took only half the payments. The daily sign is meant to cover that gap. [Details](docs/QR-SAFETY.md)
 
 ## Run it
@@ -65,6 +67,7 @@ Open <http://127.0.0.1:8000> and sign in as `bank` with the password from `data/
 | --- | --- |
 | [Project journey](docs/PROJECT-JOURNEY.md) | What existed at the start, what changed, and the mistakes |
 | [Real-world readiness](docs/REAL-WORLD-READINESS.md) | What is missing before real use |
+| [Independent data test](docs/MULE-DATA.md) | Which warning signs held up on data we did not invent |
 | [Counter check](docs/COUNTER-CHECK.md) | The phone app and a guide for trying it with shopkeepers |
 | [Using the simulator](docs/USING-THE-SIMULATOR.md) | Every screen, setting and developer command |
 | [Research](docs/UPI-FRAUD-RESEARCH.md) | The studies behind the design, and which ideas failed our tests |

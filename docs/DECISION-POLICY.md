@@ -43,7 +43,8 @@ These scenarios informed policy development. Their labels are synthetic and sepa
 | An unusual amount or burst | The payer sees why and is asked if someone is telling them to pay. If they confirm, it is credited. Above ₹20,000 it waits first |
 | A scam report, or a QR code two shops found pasted over theirs | Returned |
 | A new phone | Limited to ₹5,000 a day after a password check. Returned without the check |
-| A first payment above ₹200 to an account under 30 days old | Returned |
+| An account unused for 90 days that has just become active | The payer is told and asked |
+| A new account | Nothing by itself. [Why](MULE-DATA.md) |
 | The sender reports a scam | Returned |
 
 **Laya's opinion is recorded and never decides.** An outage changes nothing.
@@ -59,9 +60,9 @@ These scenarios informed policy development. Their labels are synthetic and sepa
 
 ## What it costs
 
-On 160 unseen payments, the current rules stopped 65 of 80 risky payments and returned 14 of 80 ordinary ones. With reviewers deciding, it was 64 and 11. So three more genuine payments are returned.
+On our 160 invented payments, the rules now stop 48 of 80 risky payments and return 11 of 80 ordinary ones. When reviewers decided, it was 64 and 11. Nearly all of that drop comes from no longer returning first payments to new accounts.
 
-**New shopkeepers are the reason for the ₹200 exception.** Everyone who opens a UPI account has a new account at first. Without the exception, every new customer's payment to a new shop would be returned. It let one more risky payment through, of ₹142. A limit of ₹500 would have let three through. No test payment came from a new shop, so its benefit is not measured. A genuine first payment above ₹200 to a new account is still refused, and a real service would need a way to verify new shops.
+**That rule was removed because independent data did not support it.** New accounts were no likelier to be mules, and the rule hit 79% of honest accounts. It would also have shut out new shopkeepers. Our own payments assumed most scams go to new accounts, so they cannot settle this. [Evidence and limits](MULE-DATA.md)
 
 A person under pressure may still answer that it is their own choice. Only a trial with real people can show how often.
 

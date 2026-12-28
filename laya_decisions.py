@@ -20,9 +20,6 @@ SHADOW_CLEAR_MIN = .70
 LOW_EXPOSURE_PAISE = 250000
 SMALL_FIRST_PAYMENT_PAISE = 30000
 SCREENING_POLICY = "activity-v2"
-NEW_ACCOUNT_DAYS = 30
-# A new shopkeeper has a new account. Refusing every first payment would shut them out, so small ones pass after the payer is asked.
-SMALL_NEW_ACCOUNT_PAISE = 20_000
 
 
 def incoming_burst(case):
@@ -106,9 +103,7 @@ def context_concerns(case):
         concerns.append("Other people recently reported this recipient account")
     if account.get("shops_confirming_swapped_qr", 0) >= 2:
         concerns.append("Several shops found this account's QR code in place of their own")
-    if (account.get("age_days", NEW_ACCOUNT_DAYS) < NEW_ACCOUNT_DAYS and case["sender_history"]["first_payment_to_recipient"]
-            and case["amount"] > SMALL_NEW_ACCOUNT_PAISE):
-        concerns.append("First payment to a recipient account opened within the last 30 days")
+    # A new account is not a danger sign. In independent data it was no likelier to be a mule. See docs/MULE-DATA.md.
     return concerns
 
 

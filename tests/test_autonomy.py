@@ -95,7 +95,7 @@ class AutonomyTest(unittest.TestCase):
         return (store or self.store).dialogue(transfer_id)
 
     def test_rules_return_a_concern_at_once_without_asking_any_reviewer(self):
-        for scenario, amount, reason in (("reported_account", 45000, "reported this recipient"), ("new_device", 45000, "not used before"), ("new_account", 45000, "within the last 30 days")):
+        for scenario, amount, reason in (("reported_account", 45000, "reported this recipient"), ("new_device", 45000, "not used before")):
             for laya in ("clear", "hold"):
                 with self.subTest(scenario=scenario, laya=laya):
                     store = AutonomousStore(self.store.path.with_name(f"{scenario}-{laya}.sqlite3"))
@@ -113,14 +113,14 @@ class AutonomyTest(unittest.TestCase):
                     with self.assertRaisesRegex(PaymentError, "same facts would return it again"):
                         store.retry_reversed(reference, "rent", amount, True, "sender")
 
-    def test_a_new_shopkeeper_can_take_small_payments(self):
-        """A new account blocks only first payments above 200 rupees, and never excuses another danger sign."""
-        for amount, scenario, status in ((20000, "new_account", "settled"), (20001, "new_account", "cancelled"), (4000, "new_account", "settled"), (4000, "reported_account", "cancelled"), (4000, "new_device", "cancelled")):
+    def test_a_new_account_is_never_returned_for_its_age(self):
+        for payee, amount, scenario, status in (("rent", 4000, "new_account", "settled"), ("rent", 45000, "new_account", "settled"), ("rent", 150000, "new_account", "settled"),
+                                                ("rent", 4000, "reported_account", "cancelled"), ("rent", 4000, "new_device", "cancelled")):
             with self.subTest(amount=amount, scenario=scenario):
                 store = AutonomousStore(self.store.path.with_name(f"shop-{amount}-{scenario}.sqlite3"))
                 orchestrator = self.orchestrator("settle", screen="clear")
                 orchestrator.store = store
-                reference, _ = store.transfer("rent", amount, "first", scenario=scenario)
+                reference, _ = store.transfer(payee, amount, "first", scenario=scenario)
                 orchestrator.run_next()
                 self.assertEqual(store.dialogue(reference)["status"], status)
         with self.assertRaises(PaymentError):

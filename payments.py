@@ -26,6 +26,8 @@ CONTEXT_SCENARIOS = {
                    "recipient_account": {"age_days": 900, "scam_reports_90d": 0}},
     "new_account": {"device": {"recognised": True, "first_seen_days_ago": 400},
                     "recipient_account": {"age_days": 6, "scam_reports_90d": 0}},
+    "woken_account": {"device": {"recognised": True, "first_seen_days_ago": 400},
+                      "recipient_account": {"age_days": 1400, "scam_reports_90d": 0, "asleep_days": 150}},
     "reported_account": {"device": {"recognised": True, "first_seen_days_ago": 400},
                          "recipient_account": {"age_days": 21, "scam_reports_90d": 3}},
 }

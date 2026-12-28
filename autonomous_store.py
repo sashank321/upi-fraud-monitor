@@ -102,7 +102,7 @@ class AutonomousStore(Store):
                 return existing["retry_id"], False
             now = time.time()
             self.check_debit_controls(db, payee, amount, now)
-            if json.loads(original["evidence"]).get("return_reason") == "rules":
+            if context_concerns({**json.loads(original["evidence"]), "amount": amount}):
                 raise PaymentError("Fixed rules returned this payment. The same facts would return it again.", 409)
             if safety_reasons(json.loads(original["evidence"])) or self.has_recent_safety_report(db, payee, now):
                 raise PaymentError("Payment safety review prevents a confirmed retry to this recipient.", 409)

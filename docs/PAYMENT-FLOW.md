@@ -11,7 +11,7 @@ The first question for a sender is whether the receiver has already been credite
 | ₹45,000 college fee | The app explains why it is unusual and asks if someone is telling them to pay. It then waits, and can be cancelled. | Requires the answer before reserving money. Credits after the waiting period unless cancelled or reported. |
 | Payment from a new phone | The app asks for the password. | Allows up to ₹5,000 in 24 hours. |
 | Reported recipient account | The app shows the reports before paying. A payment that is still sent comes back at once, with the reason. | Fixed rules return it. The payer's answer cannot clear a report. |
-| First payment to a very new account | The app says how new it is. Up to ₹200 goes through. More than that comes back. | Fixed rules decide, so a new shop can still take small payments. |
+| Account unused for months, then active | The app says so and asks before paying. | Rare, and most such accounts were mules in [independent data](MULE-DATA.md). |
 | Someone asks for ₹450 to unlock a refund | They choose **Report without paying**, or answer "Yes, or I am not sure" and are told to stop. | Records the report, returns pending payments and blocks the recipient for ten minutes. |
 | AI services are down | Nothing changes. | Rules decide. Second opinions are not available until the service returns. |
 | Money already went to a scammer | **Something wrong?** shows what to do and the details to give. | Nothing can be recalled. The guidance points to 1930, the bank and cybercrime.gov.in. |
@@ -44,5 +44,5 @@ With Playwright available to Node and Chrome installed, run `npm run build` and 
 - **Busy recipients.** In the [earlier synthetic benchmark](PAYMENT-BENCHMARK.md), the system held 45 of 60 legitimate payments to recipients with steady traffic. That is a reason to investigate merchant context. It does not justify lowering a release threshold. Compare candidate policies on independently labelled cases before changing it.
 - **Missing evidence.** A convincing scam can look identical to a routine purchase. An unreported small payment can post immediately. Neither rules nor AI reviewers can infer facts missing from the record.
 - **Mistaken reports.** A report stops every pending payment to the selected recipient, including legitimate ones. The dialog names the recipient and explains the ten-minute pause. There is no automatic resend when it ends.
-- **Fixed rules are blunt.** They return a genuine first payment above ₹200 to a new account, and any payment to an account someone reported by mistake. Monitor missed fraud, genuine returns and time to credit separately.
+- **Fixed rules are blunt.** They return any payment to an account that someone reported by mistake. Monitor missed fraud, genuine returns and time to credit separately.
 - **Deployment.** This is a single-payer simulator. Its reservation and cancellation features operate on a local ledger. Real payment intervention would require an authorized integration and independent validation.

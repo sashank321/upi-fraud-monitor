@@ -59,7 +59,7 @@ class PayerCheckTest(unittest.TestCase):
     def test_payer_is_told_why_and_asked_before_money_moves(self):
         self.assertEqual(self.asked("canteen", 1000000), (["own_choice"], ["large"]))
         self.assertEqual(self.asked("rent", 250000), (["own_choice"], ["large", "first_payment"]))
-        self.assertEqual(self.asked("rent", 4000, scenario="reported_account"), (["own_choice"], ["reported", "new_account", "first_payment"]))
+        self.assertEqual(self.asked("rent", 4000, scenario="reported_account"), (["own_choice"], ["reported", "first_payment", "new_account"]))
         self.assertEqual(self.asked("canteen", 4000, scenario="new_device"), (["password"], ["new_device"]))
         self.assertEqual(self.asked("canteen", 400000, scenario="new_device"), (["password", "own_choice"], ["new_device", "large"]))
         for answer in ({"own_choice": False}, {"own_choice": "yes"}, {"own_choice": 1}, {"other": True}):
@@ -101,7 +101,16 @@ class PayerCheckTest(unittest.TestCase):
         self.store.max_pending = 1
         self.assertEqual(self.store.dialogue(self.pay("rent", 45000, "small"))["status"], "settled")
 
-    def test_confirmation_does_not_clear_a_reported_or_new_account(self):
+    def test_a_new_shop_is_not_questioned_but_a_woken_account_is(self):
+        self.assertEqual(self.asked("rent", 4000, scenario="woken_account"), (["own_choice"], ["asleep", "first_payment"]))
+        reference = self.pay("canteen", 4000, "new shop", scenario="new_account")  # No answers were needed.
+        self.assertEqual(self.store.dialogue(reference)["status"], "settled")
+        reference = self.pay("rent", 4000, "woken", answers=SURE, scenario="woken_account")
+        case = self.store.dialogue(reference)
+        self.assertEqual(case["status"], "settled")
+        self.assertIn("unused for 150 days", case["bank_note"].split("Looks normal")[0])
+
+    def test_confirmation_does_not_clear_a_reported_account(self):
         reference = self.pay("rent", 45000, answers=SURE, scenario="reported_account")
         case = self.store.dialogue(reference)
         self.assertEqual((case["status"], case["return_reason"]), ("cancelled", "rules"))

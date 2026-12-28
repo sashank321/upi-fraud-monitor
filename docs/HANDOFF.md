@@ -67,7 +67,7 @@ flowchart TD
 
 ## Last recorded validation
 
-The 28 December 2026 run reported **149 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 28 December 2026 run reported **150 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |
@@ -85,7 +85,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 1. Follow the [real-world readiness list](REAL-WORLD-READINESS.md). Pilot the QR check first.
 2. Evaluate the complete screening-to-settlement pipeline using independently labelled, time-separated cases, including real merchant traffic patterns. Measure missed fraud, unnecessary holds, latency and reviewer cost.
-3. Find a safe way to verify new shops, because first payments above ₹200 to a new account are returned.
+3. Test the warning signs on real, labelled accounts through a licensed partner. [Synthetic data](MULE-DATA.md) already removed one of our rules.
 4. Improve independent evidence for ambiguous holds, including trusted merchant, device and bank context if an authorized partner can provide it. Model agreement alone cannot establish payment intent.
 5. Before any real payment deployment, complete a partner integration and production validation. The current ledger, cancellation windows and safety reports operate inside the simulator.
 

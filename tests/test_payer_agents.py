@@ -86,7 +86,7 @@ class ExplanationTest(unittest.TestCase):
         case = {"amount": 350000, "sender_history": {"recipient_median_paise": None, "median_paise": 35000, "recipient_prior_payments": 0},
                 "context": {"recipient_account": {"age_days": 5, "scam_reports_90d": 3, "shops_confirming_swapped_qr": 2}, "device": {"recognised": False}}}
         note = bank_note(case)
-        for part in ("2 shops found this account's QR code", "3 people reported", "5 days old", "never used before", "10.0 times the usual ₹350", "never paid this person"):
+        for part in ("2 shops found this account's QR code", "3 people reported", "never used before", "10.0 times the usual ₹350", "never paid this person"):
             self.assertIn(part, note.split("Looks normal")[0])
         case["context"] = {"recipient_account": {"age_days": 900, "scam_reports_90d": 1}, "device": {"recognised": True}}
         case["amount"], case["sender_history"]["recipient_prior_payments"] = 40000, 1

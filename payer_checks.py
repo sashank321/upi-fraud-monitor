@@ -12,6 +12,7 @@ FIRST_PAYMENT_PAISE = 200_000
 # Indian UPI apps are widely reported to cap a changed phone or SIM at this amount for its first 24 hours.
 NEW_DEVICE_LIMIT_PAISE = 500_000
 NEW_DEVICE_SECONDS = 86400
+ASLEEP_DAYS = 90  # Rare, and most such accounts were mules in independent data. See docs/MULE-DATA.md.
 
 
 class ConfirmationNeeded(PaymentError):
@@ -33,8 +34,8 @@ def payer_facts(evidence, amount):
         facts.append({"code": "reported", "count": account["scam_reports_90d"]})
     if account.get("shops_confirming_swapped_qr", 0) >= 2:
         facts.append({"code": "swapped_qr"})
-    if first and account.get("age_days", 999) < 30:
-        facts.append({"code": "new_account", "days": account["age_days"]})
+    if account.get("asleep_days", 0) >= ASLEEP_DAYS:
+        facts.append({"code": "asleep", "days": account["asleep_days"]})
     if device.get("recognised") is False:
         facts.append({"code": "new_device"})
     if usual and amount >= 3 * usual and amount >= 100_000:
@@ -45,6 +46,8 @@ def payer_facts(evidence, amount):
         facts.append({"code": "many_payments"})
     if any("burst of incoming" in text for text in warnings):
         facts.append({"code": "busy_recipient"})
+    if first and account.get("age_days", 999) < 30 and any(fact["code"] != "new_device" for fact in facts):
+        facts.append({"code": "new_account", "days": account["age_days"]})  # Useful to know, but never a reason to ask.
     return facts
 
 
@@ -55,20 +58,23 @@ def bank_note(case):
     reports, age = account.get("scam_reports_90d", 0), account.get("age_days")
     usual, earlier = history.get("recipient_median_paise") or history.get("median_paise"), history.get("recipient_prior_payments") or 0
     young = age is not None and age < 30
-    danger, normal = [], []
+    asleep = account.get("asleep_days", 0)
+    danger, normal, neutral = [], [], []
     if account.get("shops_confirming_swapped_qr", 0) >= 2:
         danger.append(f"{account['shops_confirming_swapped_qr']} shops found this account's QR code pasted over their own")
     if reports:
         danger.append(f"{reports} {'person' if reports == 1 else 'people'} reported the recipient as a scam in the last 90 days")
+    if asleep >= ASLEEP_DAYS:
+        danger.append(f"the recipient account was unused for {asleep} days and has just become active")
     if age is not None:
-        (danger if young else normal).append(f"the recipient account is {age} {'day' if age == 1 else 'days'} old" if age < 730 else f"the recipient account is {age // 365} years old")
+        (neutral if young else normal).append(f"the recipient account is {age} {'day' if age == 1 else 'days'} old" if age < 730 else f"the recipient account is {age // 365} years old")
     if device:
         (normal if device.get("recognised") else danger).append("the sender's phone is known" if device.get("recognised") else "the sender's phone was never used before")
     if usual:
         times = case["amount"] / usual
         (danger if times >= 3 else normal).append(f"the amount is {times:.1f} times the usual ₹{usual / 100:,.0f}")
     normal.append(f"the sender paid this person {earlier} {'time' if earlier == 1 else 'times'} before") if earlier else danger.append("the sender has never paid this person before")
-    return " ".join(f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal)) if items)
+    return " ".join(f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal), ("Not a sign by itself", neutral)) if items)
 
 
 def confirm(db, evidence, amount, now, answers, device_confirmed):

@@ -263,6 +263,7 @@ const situations = {
   usual: "Usual phone, established account",
   new_device: "Phone never used before",
   new_account: "Recipient account opened 6 days ago",
+  woken_account: "Recipient account unused for 5 months until now",
   reported_account: "Recipient reported by 3 people",
 };
 

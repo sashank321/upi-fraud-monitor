@@ -118,9 +118,10 @@ Since 28 December 2026 fixed rules decide every payment, and the reviewers give 
 | --- | ---: | ---: | ---: |
 | Reviewers decide when there is a concern | 64 of 80 | 11 of 80 | 133 |
 | Rules return every concern | 66 of 80 | 14 of 80 | 132 |
-| **Current rules**, which let ₹200 or less through to new accounts | 65 of 80 | 14 of 80 | 131 |
+| Rules that let ₹200 or less through to new accounts | 65 of 80 | 14 of 80 | 131 |
+| **Current rules**, which ignore account age | 48 of 80 | 11 of 80 | 117 |
 
-The ₹200 limit was chosen with these payments in view, so its row is not an independent test. It exists for new shopkeepers, and no test payment represents one.
+The current rules score lower here because these payments assume that 50% to 75% of scams go to new accounts in four of the five scam types. Independent data did not support that, so the rule was removed. [Evidence](MULE-DATA.md)
 
 ## One reviewer against six
 

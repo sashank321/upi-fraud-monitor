@@ -90,7 +90,7 @@ Later the same day, eleven papers and reports on UPI, payment fraud and AI agent
 
 - **Added:** the daily shop sign, helper phones, "Save for later", clearer ways to stop, warnings on new and reported recipients, and spoken practice.
 - **Rejected after testing:** a green trusted badge, which would have sat on more risky payments than ordinary ones, and replacing six reviewers with one, which made more mistakes.
-- **Not attempted:** mule-account signals, because they need real bank records.
+- **Not attempted:** mule-account signals, because they need bank records. Some were tested later on [independent synthetic data](MULE-DATA.md).
 
 Testing caught one bug before release. The "new to you" warning first counted payments made by other people.
 
@@ -102,7 +102,11 @@ A listener for the payer's own words and an explainer were built and tested agai
 
 On 28 December fixed rules took over every decision, and the six agents became an optional second opinion for bank staff. The plain rule had one serious flaw: it would have returned every first payment to a new shopkeeper. Small payments to new accounts now pass. Testing also found that repeating a failed opinion kept a summary written without the missing reviewer, so everything after a missing answer is now asked again.
 
-## 10. Direction from here
+## 10. Independent data removes a rule
+
+Later that day the warning signs were tested on synthetic data from the Reserve Bank Innovation Hub. The rule against new accounts did no better than chance and hit most honest accounts, so it was removed. One rare sign, an account waking up after months, was added as a question. [Method, results and mistakes](MULE-DATA.md)
+
+## 11. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 

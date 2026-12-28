@@ -27,7 +27,7 @@ const walkthroughs = [{
   steps: [
     ["The app warns the payer", "Three people reported this account and it is 21 days old. The payer sees this before paying."],
     ["The payer still wants to pay", "Their confirmation cannot clear a scam report."],
-    ["Fixed rules return it", "A scam report, a phone nobody confirmed, or a first payment above ₹200 to an account under 30 days old is always returned."],
+    ["Fixed rules return it", "A scam report, a swapped QR code two shops confirmed, or a phone nobody confirmed always returns the payment."],
     ["The money goes back", "The payer sees the reason straight away. Bank staff can ask six AI reviewers for a second opinion, which cannot change the decision."],
   ],
 }];
@@ -124,7 +124,7 @@ function GuideBenchmark() {
     <Card className="guide-results-detail"><table><thead><tr><th scope="col">Version</th><th scope="col">Risky stopped</th><th scope="col">Ordinary returned</th><th scope="col">Correct</th></tr></thead>
       <tbody>{results.map(([name, stopped, returned, correct]) => <tr key={name}><th scope="row">{name}</th><td>{stopped} of 80</td><td>{returned} of 80</td><td>{correct} of 160</td></tr>)}</tbody></table>
       <p className="guide-result-finding"><strong>Better evidence helped. More AI did not.</strong> The simple rule returns any payment with a phone or account concern, and it matches six reviewers. So fixed rules now decide, and the reviewers give a second opinion only when bank staff ask.</p>
-      <p>The phone and account evidence is invented and largely drives these numbers. Nothing here has been tested on real fraud. The app now also asks the payer about unusual payments, and no simulation can show how pressured people answer.</p>
+      <p>The phone and account evidence is invented and largely drives these numbers. In independent synthetic data, new accounts were no likelier to belong to scammers, so the app no longer returns payments to them. That lowers its score on this table to 48 risky stopped and 11 ordinary returned. Nothing here has been tested on real fraud. The app now also asks the payer about unusual payments, and no simulation can show how pressured people answer.</p>
       <p><a href="https://github.com/sashank321/upi-fraud-monitor/blob/main/docs/PIPELINE-COMPARISON.md" target="_blank" rel="noopener noreferrer">Full method and limits ↗</a></p></Card>
   </section>;
 }
@@ -176,7 +176,7 @@ export function Guide() {
     Follow a simulated UPI payment from confirmation to credit or reversal.</Intro><Notice error>{error}</Notice>
     <GuideWalkthrough />
     <section className="guide-section" aria-labelledby="guide-agents"><div className="guide-section-heading">
-      <h2 id="guide-agents">Who makes each decision?</h2><p>Fixed rules decide every payment. An unusual one is explained to the payer, who is asked if someone is telling them to pay. A scam report, an unconfirmed new phone, or a first payment above ₹200 to a very new account is returned. Laya’s opinion is recorded. Bank staff can ask six AI reviewers for a second opinion. Neither can move money.</p></div>
+      <h2 id="guide-agents">Who makes each decision?</h2><p>Fixed rules decide every payment. An unusual one is explained to the payer, who is asked if someone is telling them to pay. A scam report, a confirmed swapped QR code or an unconfirmed new phone returns the payment. Laya’s opinion is recorded. Bank staff can ask six AI reviewers for a second opinion. Neither can move money.</p></div>
       <div className="guide-agents">{data?.agents.map((agent) => <Card key={agent.id} className="guide-agent">
         <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Recorded advice only" : "Second opinion when bank staff ask"}</small></span>
           <span className="guide-expand" aria-hidden="true">+</span></summary>

@@ -102,7 +102,7 @@ export function Outcome({ payment, words }) {
   const reason = { safety: words.safety, unavailable: words.unavailable, too_late: words.late }[payment.return_reason] || (payment.status === "expired" ? words.late : facts.length ? "" : words.other);
   return <div className="payer-reason"><strong>{words.why}</strong>
     {reason && <p>{reason}</p>}{facts.length > 0 && !reason && <ul>{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>}
-    <p>{words.safe}{facts.length > 0 && !reason ? ` ${words.doubt}` : ""}{payment.return_reason === "rules" && !risky(payment) ? ` ${words.meet}` : ""}</p></div>;
+    <p>{words.safe}{facts.length > 0 && !reason ? ` ${words.doubt}` : ""}</p></div>;
 }
 
 const risky = (payment) => payment.facts?.some((fact) => ["reported", "swapped_qr"].includes(fact.code));

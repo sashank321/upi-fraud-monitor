@@ -15,7 +15,6 @@ from unittest.mock import patch
 from compare_pipelines import exact_p, interval, unseen
 from replay_decisions import LayaDecisionEngine, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, seed
 from laya_decisions import context_concerns, screening_context
-from laya_decisions import SMALL_NEW_ACCOUNT_PAISE
 from orchestration import COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP
 from payments import CONTEXT_SCENARIOS
 
@@ -98,7 +97,7 @@ def outcomes(row):
             "AI panel, may clear warnings": panel,
             "earlier: panel on concerns": panel if row["concerns"] else True,
             "fixed rules: any concern": not row["concerns"],
-            "current: fixed rules": not row["concerns"] or bool(len(row["concerns"]) == 1 and young and row["amount"] <= SMALL_NEW_ACCOUNT_PAISE),
+            "current: account age ignored": not row["concerns"] or bool(len(row["concerns"]) == 1 and young),
             "AI panel, clears up to the limit": panel and not (row["warnings"] and row["amount"] > CLEARABLE_WARNING_PAISE)}
 
 

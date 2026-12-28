@@ -44,7 +44,7 @@ REVIEW_ASSIGNMENTS = {
         "A jump of several times the usual with no similar earlier payment is a danger sign."),
     "ledger-reviewer": (
         "You judge only the account receiving the money. Scam reports from other people, two or more shops confirming its QR code in "
-        "place of their own, or an account opened within about a month, are danger signs. An account older than a year with no reports is ordinary, and many payers on such an account look like a shop."),
+        "place of their own, or an account unused for months that has just become active, are danger signs. A new account is not a danger sign by itself. An account older than a year with no reports is ordinary, and many payers on such an account look like a shop."),
     "verification-coach": (
         "You judge only whether the real account holder is likely to be paying. A device never used before is a danger sign for account "
         "takeover. A device recognised for months is ordinary. It cannot rule out a sender who was tricked, so do not claim that."),

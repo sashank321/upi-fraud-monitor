@@ -93,6 +93,7 @@ function ContextEvidence({ context }) {
   const reports = account.scam_reports_90d;
   return <div className="decision-summary context-evidence"><strong>Device and recipient account</strong>
     <p>{device.recognised ? `Sender's device recognised for ${device.first_seen_days_ago} days.` : "The sender has not used this device before."}</p>
+    {account.asleep_days > 0 && <p>The recipient account was unused for {account.asleep_days} days before today.</p>}
     <p>Recipient account opened {account.age_days} days ago. {reports ? `${reports} scam ${reports === 1 ? "report" : "reports"}` : "No scam reports"} in 90 days.</p>
     {account.shops_confirming_swapped_qr > 0 && <p><strong>Its QR code was found in place of the genuine one at {account.shops_confirming_swapped_qr} {account.shops_confirming_swapped_qr === 1 ? "shop" : "shops"}.</strong></p>}
     <small>Simulated evidence. No bank or device service was contacted.</small></div>;
@@ -114,7 +115,7 @@ function CaseEvidence({ detail }) {
   const priorWindows = traffic?.same_half_hour_previous_7_days;
   const reasons = [...(screen?.assessment?.risk_reasons || []), ...(screen?.assessment?.context_concerns || [])];
   return <div className="case-evidence">
-    {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.split(/(?=Looks normal:)/).map((line) => <p key={line}>{line.trim()}</p>)}</div>}
+    {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.split(/(?=Looks normal:|Not a sign by itself:)/).map((line) => <p key={line}>{line.trim()}</p>)}</div>}
     <ScreeningRisk risk={detail.risk} />
     <ContextEvidence context={detail.context} />
     <SenderCheck check={detail.sender_check} />
