@@ -16,12 +16,29 @@ from autonomous_store import COOLING_SECONDS, AutonomousStore
 from demo_auth import DemoAuth
 from operations import ledger_status
 from orchestration import PaymentOrchestrator
-from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE, payer_facts
+from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE, bank_note, payer_facts
 from payments import PaymentError
 from rules import WARNING_FACTS, screening_context
 from types import SimpleNamespace
 
 SURE = {"own_choice": True}
+
+
+def unusual_payments():
+    """Random payments that set off every kind of warning."""
+    rng = Random(5)
+    for _ in range(4000):
+        usual, amount = rng.choice((5000, 20000, 48500, 90000, 400000)), rng.randrange(100, 3000000)
+        known, recent = rng.random() < .5, rng.randrange(0, 14)
+        to_recipient = rng.randrange(0, recent + 1)
+        evidence = {"sender_history": {"prior_payments": rng.randrange(0, 40), "median_paise": usual, "recipient_median_paise": rng.randrange(1000, 500000) if known else None,
+                                       "first_payment_to_recipient": not known, "recipient_prior_payments": rng.randrange(1, 9) if known else 0, "recent_payments_10m": recent,
+                                       "recent_amount_paise_10m": recent * rng.randrange(1000, 90000), "largest_recent_payment_paise": rng.randrange(0, 90000), "recent_distinct_recipients_10m": rng.randrange(0, 4),
+                                       "recent_payments_to_recipient_10m": to_recipient, "recent_amount_to_recipient_paise_10m": to_recipient * rng.randrange(1000, 90000),
+                                       "smallest_recent_payment_to_recipient_paise": rng.randrange(100, 90000) if to_recipient else None},
+                    "recipient_activity": {"distinct_senders": rng.randrange(0, 12), "distinct_senders_30m": rng.randrange(0, 8)},
+                    "context": {"device": {"recognised": rng.random() < .8}, "recipient_account": {"age_days": rng.randrange(1, 900), "scam_reports_90d": 0}}}
+        yield evidence, amount
 
 
 class PayerCheckTest(unittest.TestCase):
@@ -42,6 +59,34 @@ class PayerCheckTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 428)
         self.assertEqual(self.store.view("sender")["account"], {**self.store.view("sender")["account"], "available": 10000000, "reserved": 0})
         return caught.exception.details["needs"], [fact["code"] for fact in caught.exception.details["facts"]]
+
+    def test_bank_note_names_everything_the_rules_noticed_and_nothing_else(self):
+        words = {"large": "times the usual", "many_payments": "in the last 10 minutes", "busy_recipient": "different people paid", "first_payment": "never paid this person",
+                 "new_device": "never used before", "reported": "as a scam", "swapped_qr": "pasted over", "asleep": "unused for"}
+        seen = set()
+        for number, (evidence, amount) in enumerate(unusual_payments()):
+            evidence["context"]["recipient_account"].update(scam_reports_90d=number % 5 == 0, shops_confirming_swapped_qr=2 * (number % 7 == 0), asleep_days=150 * (number % 11 == 0))
+            note = bank_note({**evidence, "amount": amount})
+            danger = note[0] if note[0].startswith("Danger signs") else ""
+            noticed = {fact["code"] for fact in payer_facts(evidence, amount)} - {"new_account"}
+            seen |= noticed
+            for code, text in words.items():
+                self.assertEqual(text in danger, code in noticed, (code, note))
+        self.assertEqual(seen, set(words))
+
+    def test_bank_note_wording(self):
+        case = {"amount": 40000, "sender_history": {"recipient_median_paise": 35000, "median_paise": 9000, "first_payment_to_recipient": False, "prior_payments": 9, "recipient_prior_payments": 1},
+                "recipient_activity": {"distinct_senders": 1}, "context": {"recipient_account": {"age_days": 900, "scam_reports_90d": 1}, "device": {"recognised": True}}}
+        self.assertEqual(bank_note(case), ["Danger signs: 1 person reported the recipient as a scam in the last 90 days.",
+                                           "Looks normal: the recipient account is 2 years old; the sender's phone is known; the amount is 1.1 times the usual ₹350; the sender paid this person 1 time before."])
+        small = {**case, "amount": 20000, "context": None, "sender_history": {**case["sender_history"], "recipient_median_paise": None, "median_paise": 5000, "first_payment_to_recipient": True, "recipient_prior_payments": 0}}
+        self.assertEqual(bank_note(small), ["Not a sign by itself: the amount is 4.0 times the usual ₹50; the sender has never paid this person before."])
+        self.assertEqual(bank_note({**case, "context": None, "safety_review": ["Reported"]})[0], "Danger signs: the sender reported a safety concern.")
+
+    def test_bank_note_opens_the_oldest_saved_cases(self):
+        """The first version stored only these details."""
+        old = {"amount": 45000, "sender_history": {"prior_payments": 3, "median_paise": 48500, "first_payment_to_recipient": True}, "recipient_activity": {"distinct_senders": 2}}
+        self.assertEqual(bank_note(old), ["Looks normal: the amount is 0.9 times the usual ₹485.", "Not a sign by itself: the sender has never paid this person before."])
 
     def test_only_the_bank_reads_the_short_note(self):
         reference = self.pay("new-recipient", 45000, answers={"own_choice": True}, scenario="reported_account")
@@ -117,18 +162,8 @@ class PayerCheckTest(unittest.TestCase):
 
     def test_every_warning_is_asked_about_before_money_moves(self):
         """The rules return an unconfirmed warning, so a payer must never meet one without being asked."""
-        rng, kinds = Random(5), set()
-        for _ in range(4000):
-            usual, amount = rng.choice((5000, 20000, 48500, 90000, 400000)), rng.randrange(100, 3000000)
-            known, recent = rng.random() < .5, rng.randrange(0, 14)
-            to_recipient = rng.randrange(0, recent + 1)
-            evidence = {"sender_history": {"prior_payments": rng.randrange(0, 40), "median_paise": usual, "recipient_median_paise": rng.randrange(1000, 500000) if known else None,
-                                           "first_payment_to_recipient": not known, "recipient_prior_payments": rng.randrange(1, 9) if known else 0, "recent_payments_10m": recent,
-                                           "recent_amount_paise_10m": recent * rng.randrange(1000, 90000), "largest_recent_payment_paise": rng.randrange(0, 90000), "recent_distinct_recipients_10m": rng.randrange(0, 4),
-                                           "recent_payments_to_recipient_10m": to_recipient, "recent_amount_to_recipient_paise_10m": to_recipient * rng.randrange(1000, 90000),
-                                           "smallest_recent_payment_to_recipient_paise": rng.randrange(100, 90000) if to_recipient else None},
-                        "recipient_activity": {"distinct_senders": rng.randrange(0, 12), "distinct_senders_30m": rng.randrange(0, 8)},
-                        "context": {"device": {"recognised": rng.random() < .8}, "recipient_account": {"age_days": rng.randrange(1, 900), "scam_reports_90d": 0}}}
+        kinds = set()
+        for evidence, amount in unusual_payments():
             warnings = screening_context({**evidence, "amount": amount})[2]
             if len(warnings) == 1:  # Alone, so no other warning can hide a missing question.
                 kinds.add(warnings[0])

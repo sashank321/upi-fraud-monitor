@@ -164,7 +164,7 @@ It had to beat both with an exact paired p below 0.05. It reached 0.39 against t
 
 - Seven AI payer texts advised sending a smaller amount next time, which is dangerous advice.
 - All 80 coordinator summaries used internal words such as "danger area".
-- **The fixed bank note is now shown at the top of each case.** It lists danger signs first and needs no AI.
+- **The fixed bank note is now shown at the top of each case.** It lists danger signs first and needs no AI. It was corrected after this test: it had left out bursts of payers and rapid payments, and called small amounts large. The corrected wording has not been judged again.
 
 **Limits.** The stories and payments are invented, and the simulated payer answers honestly. A frightened or coached person may not. The judge is also an AI. An earlier attempt with a different story writer stopped at the service's request limit before any result was saved or seen.
 

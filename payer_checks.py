@@ -27,7 +27,7 @@ def payer_facts(evidence, amount):
     context = evidence.get("context") or {}
     device, account = context.get("device", {}), context.get("recipient_account", {})
     warnings = {WARNING_FACTS.get(warning) for warning in screening_context({**evidence, "amount": amount})[2]}
-    usual = history["recipient_median_paise"] or history["median_paise"]
+    usual = history.get("recipient_median_paise") or history["median_paise"]
     first = history["first_payment_to_recipient"]
     facts = []
     if account.get("scam_reports_90d", 0):
@@ -51,29 +51,45 @@ def payer_facts(evidence, amount):
     return facts
 
 
+def plural(count, one, many):
+    return f"{count} {one if count == 1 else many}"
+
+
 def bank_note(case):
-    """The recorded facts as plain lines, danger first. No AI, so it cannot invent anything."""
-    context, history = case.get("context") or {}, case["sender_history"]
-    account, device = context.get("recipient_account", {}), context.get("device", {})
-    reports, age = account.get("scam_reports_90d", 0), account.get("age_days")
-    usual, earlier = history.get("recipient_median_paise") or history.get("median_paise"), history.get("recipient_prior_payments") or 0
-    young = age is not None and age < 30
-    asleep = account.get("asleep_days", 0)
-    danger, normal, neutral = [], [], []
-    if account.get("shops_confirming_swapped_qr", 0) >= 2:
-        danger.append(f"{account['shops_confirming_swapped_qr']} shops found this account's QR code pasted over their own")
-    if reports:
-        danger.append(f"{reports} {'person' if reports == 1 else 'people'} reported the recipient as a scam in the last 90 days")
-    if asleep >= ASLEEP_DAYS:
-        danger.append(f"the recipient account was unused for {asleep} days and has just become active")
+    """The recorded facts as plain lines, danger first. No AI, so it cannot invent anything.
+
+    Danger signs come from payer_facts, so the note always names what the rules noticed and nothing they ignored.
+    """
+    history, activity = case["sender_history"], case["recipient_activity"]
+    context = case.get("context") or {}
+    device, account = context.get("device", {}), context.get("recipient_account", {})
+    noticed = {fact["code"]: fact for fact in payer_facts(case, case["amount"])}
+    usual, earlier, age = history.get("recipient_median_paise") or history["median_paise"], history.get("recipient_prior_payments") or 0, account.get("age_days")
+    amount = f"the amount is {case['amount'] / usual:.1f} times the usual ₹{usual / 100:,.0f}" if usual else ""
+    danger = ["the sender reported a safety concern"] if case.get("safety_review") else []
+    wording = {
+        "swapped_qr": lambda: f"{account['shops_confirming_swapped_qr']} shops found this account's QR code pasted over their own",
+        "reported": lambda: f"{plural(account['scam_reports_90d'], 'person', 'people')} reported the recipient as a scam in the last 90 days",
+        "asleep": lambda: f"the recipient account was unused for {account['asleep_days']} days and has just become active",
+        "new_device": lambda: "the sender's phone was never used before",
+        "large": lambda: amount,
+        "many_payments": lambda: f"the sender made {plural(history['recent_payments_10m'], 'other payment', 'other payments')} in the last 10 minutes, "
+                                 f"₹{history['recent_amount_paise_10m'] / 100:,.0f} in total",
+        "busy_recipient": lambda: f"{activity.get('distinct_senders_30m', activity['distinct_senders'])} different people paid the recipient in the last 30 minutes",
+        "first_payment": lambda: "the sender has never paid this person before",
+    }
+    danger += [say() for code, say in wording.items() if code in noticed]
+    normal, neutral = [], []
     if age is not None:
-        (neutral if young else normal).append(f"the recipient account is {age} {'day' if age == 1 else 'days'} old" if age < 730 else f"the recipient account is {age // 365} years old")
-    if device:
-        (normal if device.get("recognised") else danger).append("the sender's phone is known" if device.get("recognised") else "the sender's phone was never used before")
-    if usual:
-        times = case["amount"] / usual
-        (danger if times >= 3 else normal).append(f"the amount is {times:.1f} times the usual ₹{usual / 100:,.0f}")
-    normal.append(f"the sender paid this person {earlier} {'time' if earlier == 1 else 'times'} before") if earlier else danger.append("the sender has never paid this person before")
+        (neutral if age < 30 else normal).append(f"the recipient account is {plural(age, 'day', 'days')} old" if age < 730 else f"the recipient account is {age // 365} years old")
+    if device.get("recognised"):
+        normal.append("the sender's phone is known")
+    if usual and "large" not in noticed:
+        (normal if case["amount"] < 3 * usual else neutral).append(amount)
+    if earlier:
+        normal.append(f"the sender paid this person {plural(earlier, 'time', 'times')} before")
+    elif "first_payment" not in noticed:
+        neutral.append("the sender has never paid this person before")
     return [f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal), ("Not a sign by itself", neutral)) if items]
 
 
