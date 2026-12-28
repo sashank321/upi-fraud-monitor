@@ -11,16 +11,14 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
-import sys
 from threading import Lock
 import time
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from replay_decisions import ROOT
 from compare_pipelines import exact_p, interval
 from payer_agents import FOLLOW_UPS, LANGUAGES, ask_model, listen
 from payment_stories import DEV, TEST
 
-ROOT = Path(__file__).resolve().parents[1]
 QUESTION = "Is anyone telling you to make this payment? On a call, in a message, or beside you?"
 REASONS = {
     "bill": "Rent, bill, fees, hospital or tax", "seller_met": "A shop, worker or seller I have met", "family": "Family or a friend I have spoken to",
@@ -43,6 +41,15 @@ class Paced:
             start = self.next = max(now, self.next + self.gap)
         time.sleep(max(0, start - now))
         return self.provider.complete(payload, timeout)
+
+
+def load_providers(config):
+    from app import load_config
+    from hosted_agent import HostedModel
+    from orchestration import PaymentOrchestrator
+    from specialists import SpecialistTeam
+    load_config(config)
+    return PaymentOrchestrator(None, HostedModel.from_environment(), SpecialistTeam(), None).providers
 
 
 def other_family(providers):
@@ -153,13 +160,8 @@ def main():
     args = parser.parse_args()
     cases, path = {"dev": DEV, "test": TEST}[args.split], ROOT / f"data/listener-{args.split}.json"
     if args.stage == "run":
-        from app import load_config
-        from hosted_agent import HostedModel
-        from orchestration import COORDINATOR, PaymentOrchestrator
-        from specialists import SpecialistTeam
-        load_config(args.config)
-        providers = PaymentOrchestrator(None, HostedModel.from_environment(), SpecialistTeam(), None).providers
-        models = providers[COORDINATOR], other_family(providers)
+        providers = load_providers(args.config)
+        models = providers["coordinator"], other_family(providers)
         resume(path, cases, lambda number, case: one(models, case[1], list(LANGUAGES)[number % 3]))
     rows = json.loads(path.read_text(encoding="utf-8"))
     flags, keep = report(rows, cases)

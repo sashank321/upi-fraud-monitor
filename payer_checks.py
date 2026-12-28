@@ -5,8 +5,8 @@ someone is telling them to pay, so the app asks before the money is reserved.
 """
 import json
 
-from laya_decisions import screening_context
 from payments import PAYER, PaymentError
+from rules import WARNING_FACTS, screening_context
 
 FIRST_PAYMENT_PAISE = 200_000
 # Indian UPI apps are widely reported to cap a changed phone or SIM at this amount for its first 24 hours.
@@ -26,7 +26,7 @@ def payer_facts(evidence, amount):
     history, activity = evidence["sender_history"], evidence["recipient_activity"]
     context = evidence.get("context") or {}
     device, account = context.get("device", {}), context.get("recipient_account", {})
-    warnings = screening_context({**evidence, "amount": amount})[2]
+    warnings = {WARNING_FACTS.get(warning) for warning in screening_context({**evidence, "amount": amount})[2]}
     usual = history["recipient_median_paise"] or history["median_paise"]
     first = history["first_payment_to_recipient"]
     facts = []
@@ -42,9 +42,9 @@ def payer_facts(evidence, amount):
         facts.append({"code": "large", "times": round(amount / usual), "usual": usual})
     if first and (amount >= FIRST_PAYMENT_PAISE or warnings or facts):
         facts.append({"code": "first_payment"})
-    if any("rapid" in text or "several recipients" in text or "add up" in text for text in warnings):
+    if "many_payments" in warnings:
         facts.append({"code": "many_payments"})
-    if any("burst of incoming" in text for text in warnings):
+    if "busy_recipient" in warnings:
         facts.append({"code": "busy_recipient"})
     if first and account.get("age_days", 999) < 30 and any(fact["code"] != "new_device" for fact in facts):
         facts.append({"code": "new_account", "days": account["age_days"]})  # Useful to know, but never a reason to ask.
@@ -52,7 +52,7 @@ def payer_facts(evidence, amount):
 
 
 def bank_note(case):
-    """The recorded facts in plain words, danger first. No AI, so it cannot invent anything."""
+    """The recorded facts as plain lines, danger first. No AI, so it cannot invent anything."""
     context, history = case.get("context") or {}, case["sender_history"]
     account, device = context.get("recipient_account", {}), context.get("device", {})
     reports, age = account.get("scam_reports_90d", 0), account.get("age_days")
@@ -74,7 +74,7 @@ def bank_note(case):
         times = case["amount"] / usual
         (danger if times >= 3 else normal).append(f"the amount is {times:.1f} times the usual ₹{usual / 100:,.0f}")
     normal.append(f"the sender paid this person {earlier} {'time' if earlier == 1 else 'times'} before") if earlier else danger.append("the sender has never paid this person before")
-    return " ".join(f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal), ("Not a sign by itself", neutral)) if items)
+    return [f"{label}: {'; '.join(items)}." for label, items in (("Danger signs", danger), ("Looks normal", normal), ("Not a sign by itself", neutral)) if items]
 
 
 def confirm(db, evidence, amount, now, answers, device_confirmed):

@@ -101,6 +101,7 @@ def report(payments):
     rng = np.random.default_rng(1)
     draws = [rng.integers(0, len(accounts), len(accounts)) for _ in range(1000)]
     mule = accounts.mule.to_numpy().astype(bool)
+    honest = payments[payments.mule == 0]
     print(f"{'sign':34}{'accounts':>9}{'mules':>7}{'share':>8}  {'times as likely (95%)':24}{'mules found':>12}{'honest accounts hit':>21}{'honest payments hit':>21}  verdict")
     for name in names:
         hit = accounts[name].to_numpy().astype(bool)
@@ -109,7 +110,6 @@ def report(payments):
         low, high = np.percentile(lifts, [2.5, 97.5]) if lifts else (0, 0)
         lift = share / max(mule[~hit].mean(), 1e-9)
         verdict = "return" if share >= .5 else "ask" if low >= 2 else "do not use"
-        honest = payments[payments.mule == 0]
         print(f"{name:34}{hit.sum():9}{(hit & mule).sum():7}{share:8.1%}  {f'{lift:.1f} ({low:.1f} to {high:.1f})':24}{(hit & mule).sum() / mule.sum():12.1%}{(hit & ~mule).sum() / (~mule).sum():21.1%}{honest[name].mean():21.1%}  {verdict}")
 
 

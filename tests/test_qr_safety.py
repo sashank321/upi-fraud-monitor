@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 from autonomous_store import AutonomousStore
 from demo_auth import DemoAuth
-from laya_decisions import context_concerns
 from operations import ledger_status
 from payments import PaymentError
 import qr_safety
 from qr_safety import SCREEN_CODE, check, close_today, confirm_counter, parse_upi_qr, shop_status
 from quiet_shop import quiet_shop
+from rules import context_concerns
 
 GENUINE = "upi://pay?pa=canteen@demo&pn=Campus%20Canteen&cu=INR"
 SWAPPED = "upi://pay?pa=new-recipient@demo&pn=Campus%20Canteen&cu=INR"  # The printed name is a lie.

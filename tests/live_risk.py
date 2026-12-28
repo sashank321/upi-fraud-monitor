@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from replay_decisions import Fixture, fixtures, seed, LayaDecisionEngine, REVISION
+from replay_decisions import Fixture, fixtures, seed
+from laya_decisions import LayaDecisionEngine, REVISION
 from autonomous_store import AutonomousStore, MODEL_SCREEN_MIN_PAISE
 from operations import ledger_status
 from orchestration import PaymentOrchestrator

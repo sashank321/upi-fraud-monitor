@@ -16,7 +16,7 @@ from test_autonomy import LayaTransport, Provider
 def replay(name, amount, screen="clear", vote="settle", report=False, retry=False, answers=None, scenario="usual"):
     with TemporaryDirectory() as folder:
         store = AutonomousStore(Path(folder) / "isolated.db", cooling_seconds=0)
-        transport = LayaTransport("settle", screen)
+        transport = LayaTransport(screen)
         agents = {agent: Provider(agent, lambda _: "settle" if vote == "offline" else vote) for agent in REVIEW_ORDER}
         if vote == "offline":
             def outage(_):

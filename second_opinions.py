@@ -10,6 +10,7 @@ from uuid import uuid4
 from payments import PaymentError
 
 LEASE_SECONDS = 150
+REVIEW_DECISIONS = ("settle", "reverse", "uncertain")
 MAX_WAITING = 3  # Each opinion makes six paid requests.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS second_opinions (
@@ -71,7 +72,7 @@ def owned(db, transfer_id, token):
 
 def add(store, transfer_id, token, turn):
     """Save one reviewer's words. This is the only thing a reviewer can write."""
-    if turn["stage"] != "review" or turn["decision"] not in {"settle", "reverse", "uncertain", "unavailable"}:
+    if turn["stage"] != "review" or turn["decision"] not in {*REVIEW_DECISIONS, "unavailable"}:
         raise ValueError("Only a reviewer's opinion can be saved here.")
     with store.transaction() as db:
         if not owned(db, transfer_id, token):
@@ -89,7 +90,6 @@ def finish(store, transfer_id, token, expected):
                    ("complete" if valid >= expected else "incomplete", time.time(), transfer_id))
 
 
-def state(store, transfer_id):
-    with store.connection() as db:
-        row = db.execute("SELECT status, requested_by, requested_at, finished_at FROM second_opinions WHERE transfer_id = ?", (transfer_id,)).fetchone()
+def state(db, transfer_id):
+    row = db.execute("SELECT status, requested_by, requested_at, finished_at FROM second_opinions WHERE transfer_id = ?", (transfer_id,)).fetchone()
     return dict(row) if row else None

@@ -8,8 +8,9 @@ from pathlib import Path
 from random import Random
 
 import numpy as np
-from replay_decisions import Fixture, MODEL, MODEL_SCREEN_MIN_PAISE, REVISION, ROOT, ReplayStore, fixtures, seed
-from laya_decisions import SCREENING_POLICY
+from replay_decisions import Fixture, MODEL_SCREEN_MIN_PAISE, ROOT, ReplayStore, fixtures, seed
+from laya_decisions import MODEL, REVISION
+from rules import SCREENING_POLICY
 from risk_scoring import ARTIFACT, FEATURES, NEIGHBORS, features, predict, support_point, supported
 
 

@@ -158,13 +158,6 @@ button.transfer-row:hover, .transfer-row.selected { background: #e9f1ff; border-
 .feed-status[data-state="connecting"] i { background: #6a778a; box-shadow: 0 0 0 3px #e7ebf1; }
 .live-flow .border-glow-inner { padding: clamp(17px, 2.4vw, 26px); }
 .live-flow .panel-title p { color: #cfdef5; font-size: .87rem; }
-.automation-flow { gap: 12px 3px; }
-.automation-flow strong { font-size: .9rem; }
-.automation-flow small { color: #d2def3; }
-.automation-flow li:not(:last-child)::after { border-color: #7697bf; }
-.automation-flow li.done::after { border-color: #59cbb3; }
-.automation-dot { background: #1c355c; color: #e1edff; border-color: #6b91bc; }
-.automation-flow .skipped .automation-dot { opacity: .58; }
 .review-flow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 13px 0 0; margin: 17px 0 0; border-top: 1px solid #8aabd04a; }
 .review-flow li { min-width: 0; background: #76a3df21; border: 1px solid #95b7e742; border-radius: 9px; }
 .review-flow li > :is(button, div) { display: flex; align-items: flex-start; gap: 7px; padding: 8px 7px; min-height: 44px; width: 100%; text-align: left; }

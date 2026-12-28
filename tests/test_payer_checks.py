@@ -5,7 +5,6 @@ from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 from random import Random
-import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -15,11 +14,11 @@ from unittest.mock import patch
 from app import Handler
 from autonomous_store import COOLING_SECONDS, AutonomousStore
 from demo_auth import DemoAuth
-from laya_decisions import screening_context
 from operations import ledger_status
 from orchestration import PaymentOrchestrator
 from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE, payer_facts
 from payments import PaymentError
+from rules import WARNING_FACTS, screening_context
 from types import SimpleNamespace
 
 SURE = {"own_choice": True}
@@ -47,7 +46,7 @@ class PayerCheckTest(unittest.TestCase):
     def test_only_the_bank_reads_the_short_note(self):
         reference = self.pay("new-recipient", 45000, answers={"own_choice": True}, scenario="reported_account")
         note = self.store.dialogue(reference)["bank_note"]
-        self.assertTrue(note.startswith("Danger signs: 3 people reported the recipient as a scam in the last 90 days"))
+        self.assertTrue(note[0].startswith("Danger signs: 3 people reported the recipient as a scam in the last 90 days"))
         for view in (self.store.view("sender"), self.store.view("receiver", "new-recipient")):
             self.assertNotIn("Danger signs", str(view))
 
@@ -79,7 +78,8 @@ class PayerCheckTest(unittest.TestCase):
                 self.worker.store = self.store
                 reference = self.pay("canteen", 4500000, answers=SURE)
                 case = self.store.dialogue(reference)
-                self.assertEqual((case["status"], case["cooling_off"]), ("held", True))
+                self.assertEqual(case["status"], "held")
+                self.assertIsNotNone(case["release_after"])
                 self.assertAlmostEqual(case["release_after"], time.time() + COOLING_SECONDS, delta=3)
                 self.store.expire()
                 self.assertEqual(self.store.receiver_receipt(reference, "canteen")["credit_status"], "pending")
@@ -108,7 +108,7 @@ class PayerCheckTest(unittest.TestCase):
         reference = self.pay("rent", 4000, "woken", answers=SURE, scenario="woken_account")
         case = self.store.dialogue(reference)
         self.assertEqual(case["status"], "settled")
-        self.assertIn("unused for 150 days", case["bank_note"].split("Looks normal")[0])
+        self.assertIn("unused for 150 days", case["bank_note"][0])
 
     def test_confirmation_does_not_clear_a_reported_account(self):
         reference = self.pay("rent", 45000, answers=SURE, scenario="reported_account")
@@ -132,9 +132,8 @@ class PayerCheckTest(unittest.TestCase):
             warnings = screening_context({**evidence, "amount": amount})[2]
             if len(warnings) == 1:  # Alone, so no other warning can hide a missing question.
                 kinds.add(warnings[0])
-                self.assertTrue(any(fact["code"] != "new_device" for fact in payer_facts(evidence, amount)), evidence)
-        source = (Path(__file__).parents[1] / "laya_decisions.py").read_text(encoding="utf-8")
-        self.assertEqual(kinds, set(re.findall(r'reasons\.append\("([^"]+)"\)', source)))
+                self.assertIn(WARNING_FACTS[warnings[0]], [fact["code"] for fact in payer_facts(evidence, amount)], evidence)
+        self.assertEqual(kinds, set(WARNING_FACTS))
 
     def test_new_phone_is_limited_not_refused(self):
         first = self.pay("canteen", 40000, "a", scenario="new_device", device_confirmed=True)

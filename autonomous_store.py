@@ -8,9 +8,9 @@ import payer_checks
 import qr_safety
 import second_opinions
 import shop_helpers
-from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
 from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
                       PaymentError, Store, safety_reasons, validate_signals)
+from rules import SCREENING_POLICY, context_concerns, incoming_burst, screening_context
 
 
 PAYMENT_SECONDS = 240
@@ -19,6 +19,7 @@ MODEL_SCREEN_MIN_PAISE = 25000
 SMALL_PAYMENT_WINDOW_SECONDS = 600
 COOLING_SECONDS = 60  # Stands for an hour or more in a real service.
 SMALL_PAYMENT_WINDOW_PAISE = 250000
+WAIT_SUMMARY = "The sender confirmed this unusual payment. It waits before credit, and the sender can still cancel."
 
 
 class AutonomousStore(Store):
@@ -174,10 +175,9 @@ class AutonomousStore(Store):
         concerns = context_concerns({**evidence, "amount": amount})
         if small and not reasons:
             self.check_small_payment_budget(db, amount, now)
-            # Use the same evidence snapshot as the worker. A flagged small
-            # transfer must never fall back to direct credit when the queue fills.
-            evidence["hold_reasons"] = screening_context({**evidence, "amount": amount})[2]
-        direct = bool(reasons) or (small and not retry and not evidence.get("hold_reasons") and not concerns)
+        # Use the same evidence snapshot as the worker. A flagged small
+        # transfer must never fall back to direct credit when the queue fills.
+        direct = bool(reasons) or (small and not retry and not concerns and not screening_context({**evidence, "amount": amount})[2])
         if not direct:
             # A payment waiting out its cooling-off time needs no worker, so it must not block others.
             pending = db.execute("""SELECT COUNT(*) FROM transfers t LEFT JOIN payment_runs r ON r.transfer_id = t.id
@@ -233,9 +233,10 @@ class AutonomousStore(Store):
         case = self.investigation_case(transfer_id, include_journal=True, include_turns=True)
         if case and case.get("sender_history"):
             case["bank_note"] = payer_checks.bank_note(case)
-        if case:
-            case["second_opinion"] = second_opinions.state(self, transfer_id)
         return case
+
+    def case_notes(self, db, transfer_id):
+        return {"second_opinion": second_opinions.state(db, transfer_id)}
 
     @staticmethod
     def insert_turn(db, transfer_id, turn, now):
@@ -283,22 +284,18 @@ class AutonomousStore(Store):
                 if not safety_reasons(evidence):
                     evidence["return_reason"] = assessment.get("return_reason", "rules")
                 evidence["reasons"] = [turn["summary"]]
-                evidence["hold_reasons"] = assessment.get("risk_reasons", []) + assessment.get("context_concerns", [])
             waits = decision == "clear" and assessment.get("cooling_off") and self.cooling_seconds
-            if waits:
-                evidence["cooling_off"] = True
             db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
             self.insert_turn(db, transfer_id, turn, now)
             if waits:
                 # Give a pressured sender time to think. expire() credits it unless they cancel or report.
                 self.insert_turn(db, transfer_id, {
                     "stage": "final", "agent": "waiting-period", "model": None, "audience": "Ledger", "decision": "settle",
-                    "summary": "The sender confirmed this unusual payment. It waits before credit, and the sender can still cancel."}, now)
-                db.execute("""UPDATE payment_runs SET phase = 'deliberating', considered_hold = 1, release_after = ?,
+                    "summary": WAIT_SUMMARY}, now)
+                db.execute("""UPDATE payment_runs SET phase = 'deliberating', release_after = ?,
                                   lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
                            (min(now + self.cooling_seconds, row["expires_at"] - 5), transfer_id))
             else:
-                db.execute("UPDATE payment_runs SET considered_hold = ? WHERE transfer_id = ?", (decision == "reverse", transfer_id))
                 self.finish_run(db, row, "settled" if decision == "clear" else "cancelled", now, turn["summary"])
             return True
 
@@ -313,11 +310,8 @@ class AutonomousStore(Store):
         with self.transaction() as db:
             now = time.time()
             for row in db.execute(
-                """SELECT t.*, p.summary AS release_summary FROM transfers t
-                   JOIN payment_runs r ON r.transfer_id = t.id
-                   JOIN payment_turns p ON p.transfer_id = t.id AND p.stage = 'final' AND p.decision = 'settle'
-                   WHERE t.status = 'held' AND t.expires_at > ? AND r.phase = 'deliberating'
-                     AND r.release_after <= ?""", (now, now),
+                """SELECT t.* FROM transfers t JOIN payment_runs r ON r.transfer_id = t.id
+                   WHERE t.status = 'held' AND t.expires_at > ? AND r.release_after <= ?""", (now, now),
             ).fetchall():
                 reasons = self.credit_safety_reasons(db, row, json.loads(row["evidence"]), now)
                 if reasons:
@@ -327,7 +321,7 @@ class AutonomousStore(Store):
                                                    "assessment": {"settlement_safety_reasons": reasons}}, now)
                     self.finish_run(db, row, "cancelled", now, summary)
                 else:
-                    self.finish_run(db, row, "settled", now, row["release_summary"])
+                    self.finish_run(db, row, "settled", now, WAIT_SUMMARY)
             for row in db.execute(
                 "SELECT * FROM transfers WHERE status = 'held' AND expires_at <= ? LIMIT 50", (now,),
             ).fetchall():

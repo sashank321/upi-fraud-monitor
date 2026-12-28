@@ -51,15 +51,6 @@ button.transfer-row:hover, .transfer-row.selected { background: #eee7fc; border-
 .transfer-side strong { font-variant-numeric: tabular-nums; }
 .badge.screening { background: #e8e6fe; color: #482bac; }
 .flow-card { margin-bottom: 17px; }
-.automation-flow { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin: 0; gap: 9px 3px; }
-.automation-flow li { position: relative; display: grid; align-content: start; gap: 3px; padding-right: 10px; }
-.automation-flow li:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 32px; right: -3px; border-top: 1px dashed #8274af; }
-.automation-flow li.done::after { border-color: #69d8b5; border-top-style: solid; }
-.automation-dot { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 3px; border: 1px solid #9b89cf; border-radius: 50%; color: #e7defb; background: #352b63; font-size: .8rem; }
-.automation-flow .active .automation-dot { background: #5c452f; border-color: #f7c77a; color: #ffe0a9; box-shadow: 0 0 0 4px #f7c77a26; }
-.automation-flow .done .automation-dot { background: #224c45; border-color: #76d9b8; color: #b9f5df; }
-.automation-flow strong { font-size: .86rem; }
-.automation-flow small { font-size: .75rem; color: #ded5f6; }
 .queue-filters { margin-top: 9px; }
 .sender-balance-card { margin-bottom: 15px; }
 .sender-balance-row, .balance-reset-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -99,8 +90,6 @@ button.transfer-row:hover, .transfer-row.selected { background: #eee7fc; border-
 }
 @media (max-width: 540px) {
   .bit-panel.spotlight-card { padding: 14px; }
-  .automation-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .automation-flow li:nth-child(2)::after { display: none; }
   .agent-grid { grid-template-columns: 1fr; }
   .transfer-side { white-space: normal; }
   .thread-meta small { font-size: .7rem; }

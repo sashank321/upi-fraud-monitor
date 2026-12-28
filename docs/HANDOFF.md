@@ -23,7 +23,6 @@ npm ci
 npm run build
 python -m unittest discover -s tests -v
 python tests/replay_payments.py
-python tests/replay_decisions.py
 ```
 
 For browser smoke tests, install or make Playwright available to Node, use an installed Chrome browser, and run `node tests/browser_smoke.cjs` after building. The test starts its own loopback server with temporary credentials and a temporary ledger. Set the `PYTHON` environment variable to the Python executable if necessary.

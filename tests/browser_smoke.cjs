@@ -31,21 +31,20 @@ with TemporaryDirectory() as folder:
         db.executemany("INSERT INTO prior_payments VALUES (?, 'rent', 45000, ?)",
                        [(f"shopper-{i}", time.time() - day * 86400 - 300)
                         for day in (0, 2, 4) for i in range(6)])
+    worker = PaymentOrchestrator(store, None, SimpleNamespace(models={}))
     ref, _ = store.transfer("rent", 45000, "reversal")
-    _, token = store.claim_run()
     result = {"model": MODEL, "revision": REVISION,
               "answer": {"choice": "clear", "probabilities": {"clear": 0.8, "hold": 0.2}}}
-    screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(ref))
-    store.publish_turn(ref, token, PaymentOrchestrator.screen(store.dialogue(ref)))
+    screen = LayaDecisionEngine.validate(result, store.dialogue(ref))
+    worker.run_next()
     second_opinions.record_laya(store, ref, screen)
     outside, _ = store.transfer("new-recipient", 500000, "outside-model-range")
-    _, token = store.claim_run()
-    screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(outside))
+    screen = LayaDecisionEngine.validate(result, store.dialogue(outside))
     assert screen["decision"] == "hold" and screen["assessment"]["risk"]["unavailable"] == "amount"
-    store.publish_turn(outside, token, PaymentOrchestrator.screen(store.dialogue(outside)))
+    worker.run_next()
     second_opinions.record_laya(store, outside, screen)
     handler = partial(Handler, store=store, auth=auth, model=None, public_url=None, openbot_url=None,
-                      orchestrator=PaymentOrchestrator(store, None, SimpleNamespace(models={})))
+                      orchestrator=worker)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         credentials = json.loads(login.read_text())

@@ -17,7 +17,7 @@ def sample():
 
 def screen(case, **extra):
     answer = {"choice": "clear", "probabilities": {"hold": .2, "clear": .8}, **extra}
-    return LayaDecisionEngine.validate({"model": MODEL, "revision": REVISION, "answer": answer}, "screen", case)
+    return LayaDecisionEngine.validate({"model": MODEL, "revision": REVISION, "answer": answer}, case)
 
 
 class ScreeningRiskTest(unittest.TestCase):
@@ -121,9 +121,6 @@ class ScreeningRiskTest(unittest.TestCase):
             self.assertEqual(screen(case)["decision"], "clear")
         with patch("laya_decisions.estimate", return_value={"probability": 0}):
             self.assertEqual(screen({**case, "safety_review": ["Reported"]})["decision"], "hold")
-        result = {"model": MODEL, "revision": REVISION,
-                  "answer": {"choice": "settle", "probabilities": {"settle": .99, "reverse": .01}}}
-        self.assertNotIn("risk", LayaDecisionEngine.validate(result, "final", case)["assessment"])
 
     def test_training_only_metadata_cannot_affect_risk(self):
         case = sample()

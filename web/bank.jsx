@@ -115,7 +115,7 @@ function CaseEvidence({ detail }) {
   const priorWindows = traffic?.same_half_hour_previous_7_days;
   const reasons = [...(screen?.assessment?.risk_reasons || []), ...(screen?.assessment?.context_concerns || [])];
   return <div className="case-evidence">
-    {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.split(/(?=Looks normal:|Not a sign by itself:)/).map((line) => <p key={line}>{line.trim()}</p>)}</div>}
+    {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.map((line) => <p key={line}>{line}</p>)}</div>}
     <ScreeningRisk risk={detail.risk} />
     <ContextEvidence context={detail.context} />
     <SenderCheck check={detail.sender_check} />
@@ -236,7 +236,7 @@ function Conversation({ payment, detail, agents, openbot, focusedTurn, onReview 
             <span key={choice}> · {choice} {(probability * 100).toFixed(1)}%</span>)}
         </small>}
       </div></li>)}</ol>
-    {detail && !detail.turns.length && <p className="muted">{payment.phase ? "Waiting for Laya’s assessment." : payment.review_note || "This payment predates the agent conversation."}</p>}
+    {detail && !detail.turns.length && <p className="muted">{payment.phase ? "The rules are checking this payment." : payment.review_note || "This payment predates the agent conversation."}</p>}
     {detail?.review_note && !detail.turns.length && <p className="inline-notice">{detail.review_note}</p>}
   </Card>;
 }

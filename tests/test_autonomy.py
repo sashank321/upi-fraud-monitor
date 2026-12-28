@@ -41,7 +41,7 @@ class Provider:
 
 
 def checkpoint_response(stage, choice, probability=0.98):
-    options = ("clear", "hold") if stage == "screen" else ("settle", "reverse")
+    options = ("clear", "hold")
     return {"model": MODEL, "revision": REVISION, "answer": {
         "choice": choice, "probabilities": {
             option: probability if option == choice else 1 - probability for option in options
@@ -50,10 +50,9 @@ def checkpoint_response(stage, choice, probability=0.98):
 
 
 class LayaTransport:
-    def __init__(self, final, screen):
+    def __init__(self, screen):
         self.inputs = []
-        self.results = {"screen": checkpoint_response("screen", screen),
-                        "final": checkpoint_response("final", final)}
+        self.results = {"screen": checkpoint_response("screen", screen)}
 
     def open(self, request, timeout):
         body = json.loads(request.data)
@@ -70,8 +69,8 @@ class AutonomyTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.store = AutonomousStore(Path(directory.name) / "payments.sqlite3", cooling_seconds=0, model_screen_min_paise=0)
 
-    def orchestrator(self, final, screen="hold"):
-        self.laya = LayaTransport(final, screen)
+    def orchestrator(self, screen="hold"):
+        self.laya = LayaTransport(screen)
         transport = patch("laya_decisions.build_opener", return_value=self.laya)
         transport.start()
         self.addCleanup(transport.stop)
@@ -99,7 +98,7 @@ class AutonomyTest(unittest.TestCase):
             for laya in ("clear", "hold"):
                 with self.subTest(scenario=scenario, laya=laya):
                     store = AutonomousStore(self.store.path.with_name(f"{scenario}-{laya}.sqlite3"))
-                    orchestrator = self.orchestrator("settle", screen=laya)
+                    orchestrator = self.orchestrator(screen=laya)
                     orchestrator.store = store
                     reference, _ = store.transfer("rent", amount, "first", scenario=scenario)
                     self.assertTrue(orchestrator.run_next())
@@ -118,7 +117,7 @@ class AutonomyTest(unittest.TestCase):
                                                 ("rent", 4000, "reported_account", "cancelled"), ("rent", 4000, "new_device", "cancelled")):
             with self.subTest(amount=amount, scenario=scenario):
                 store = AutonomousStore(self.store.path.with_name(f"shop-{amount}-{scenario}.sqlite3"))
-                orchestrator = self.orchestrator("settle", screen="clear")
+                orchestrator = self.orchestrator(screen="clear")
                 orchestrator.store = store
                 reference, _ = store.transfer(payee, amount, "first", scenario=scenario)
                 orchestrator.run_next()
@@ -131,7 +130,7 @@ class AutonomyTest(unittest.TestCase):
         for scenario, status, vote in (("reported_account", "cancelled", "settle"), ("usual", "settled", "reverse")):
             with self.subTest(status=status):
                 store = AutonomousStore(self.store.path.with_name(status + ".sqlite3"))
-                orchestrator = self.orchestrator("settle", screen="clear")
+                orchestrator = self.orchestrator(screen="clear")
                 orchestrator.store = store
                 for provider in orchestrator.providers.values():
                     provider.reply = lambda choices, vote=vote: vote
@@ -166,7 +165,7 @@ class AutonomyTest(unittest.TestCase):
 
     def test_reviewers_work_in_order_blind_to_the_decision(self):
         reference, _ = self.store.transfer("canteen", 45000, "request", scenario="reported_account")
-        orchestrator = self.orchestrator("settle")
+        orchestrator = self.orchestrator()
         self.process_payment(orchestrator)
         barrier = Barrier(len(SPECIALIST_GROUP))
         for agent in SPECIALIST_GROUP:  # Specialists must run side by side, or this times out.
@@ -187,7 +186,7 @@ class AutonomyTest(unittest.TestCase):
 
     def test_an_opinion_is_paid_for_once_and_can_be_finished_after_an_outage(self):
         reference, _ = self.store.transfer("canteen", 45000, "request", scenario="reported_account")
-        orchestrator = self.orchestrator("settle")
+        orchestrator = self.orchestrator()
         with self.assertRaisesRegex(PaymentError, "still checking"):
             second_opinions.request(self.store, reference, "bank")
         self.process_payment(orchestrator)
@@ -211,7 +210,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertFalse(orchestrator.opinion_next())
 
     def test_opinion_queue_is_limited_and_a_lost_worker_cannot_write_twice(self):
-        orchestrator = self.orchestrator("settle", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         references = [self.store.transfer("canteen", 30000 + index, str(index))[0] for index in range(4)]
         for _ in references:
             orchestrator.run_next()
@@ -234,7 +233,7 @@ class AutonomyTest(unittest.TestCase):
         self.assertEqual(self.store.dialogue(reference)["second_opinion"]["status"], "complete")
 
     def test_a_busy_reviewer_never_delays_a_payment(self):
-        orchestrator = self.orchestrator("settle", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         first, _ = self.store.transfer("canteen", 45000, "first")
         orchestrator.run_next()
         second_opinions.request(self.store, first, "bank")
@@ -257,7 +256,7 @@ class AutonomyTest(unittest.TestCase):
             work.result(timeout=5)
 
     def test_a_frozen_laya_delays_nobody(self):
-        orchestrator = self.orchestrator("settle", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         frozen, thaw = Event(), Event()
 
         def never_answers(*_):
@@ -284,7 +283,7 @@ class AutonomyTest(unittest.TestCase):
         for evidence, decision in ((["screening_risk_reasons"], "uncertain"), (["bank_confirmation"], "unavailable")):
             with self.subTest(evidence=evidence):
                 reference, _ = self.store.transfer("canteen", 45000, decision, scenario="reported_account")
-                orchestrator = self.orchestrator("settle")
+                orchestrator = self.orchestrator()
                 orchestrator.providers[COORDINATOR].evidence = evidence
                 self.process_payment(orchestrator)
                 self.assertEqual(self.opinion(orchestrator, reference)["turns"][-1]["decision"], decision)
@@ -297,7 +296,7 @@ class AutonomyTest(unittest.TestCase):
         with self.assertRaises(PaymentError) as mismatch:
             self.store.transfer("canteen", 45000, "request")
         self.assertEqual(mismatch.exception.status, 409)
-        orchestrator = self.orchestrator("settle", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.process_payment(orchestrator)
         case = self.store.dialogue(transfer)
         self.assertEqual(case["status"], "cancelled")
@@ -321,11 +320,10 @@ class AutonomyTest(unittest.TestCase):
 
     def test_clear_uses_laya_without_calling_hosted_reviewers(self):
         transfer_id, _ = self.store.transfer("canteen", 45000, "request")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.process_payment(orchestrator)
         case = self.store.dialogue(transfer_id)
         self.assertEqual(case["status"], "settled")
-        self.assertFalse(case["considered_hold"])
         self.assertEqual([(turn["agent"], turn["decision"]) for turn in case["turns"]], [("rules", "clear"), ("laya", "clear")])
         self.assertEqual(case["risk"], self.laya_turn(case)["assessment"]["risk"])
         self.assertTrue(case["risk"]["advisory"])
@@ -339,7 +337,7 @@ class AutonomyTest(unittest.TestCase):
         for amount in (5000, 45000, 100000):
             with self.subTest(amount=amount):
                 transfer_id, _ = self.store.transfer("canteen", amount, str(amount))
-                orchestrator = self.orchestrator("reverse", screen="clear")
+                orchestrator = self.orchestrator(screen="clear")
                 self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=.60)
                 self.process_payment(orchestrator)
                 case = self.store.dialogue(transfer_id)
@@ -356,12 +354,12 @@ class AutonomyTest(unittest.TestCase):
                             for month, amount in enumerate((1790000, 1830000, 1875000, 1810000), start=1)])
         rent_id, _ = self.store.transfer("rent", payment, "established")
         canteen_id, _ = self.store.transfer("canteen", payment, "outlier")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=.80)
         self.process_payment(orchestrator)
         self.process_payment(orchestrator)
         rent, canteen = (self.store.dialogue(ident) for ident in (rent_id, canteen_id))
-        self.assertEqual((rent["status"], rent["considered_hold"]), ("settled", False))
+        self.assertEqual(rent["status"], "settled")
         self.assertEqual(self.laya_turn(rent)["assessment"]["choice_minimum"], .70)
         self.assertIn("within 2%", self.laya.inputs[0][1]["state"])
         self.assertEqual((canteen["status"], canteen["return_reason"]), ("cancelled", "unconfirmed"))
@@ -389,11 +387,10 @@ class AutonomyTest(unittest.TestCase):
         for payee, amount, expected_reason in scenarios:
             with self.subTest(payee=payee):
                 transfer_id, _ = self.store.transfer(payee, amount, payee)
-                orchestrator = self.orchestrator("reverse", screen="clear")
+                orchestrator = self.orchestrator(screen="clear")
                 self.process_payment(orchestrator)
                 case = self.store.dialogue(transfer_id)
                 screen = case["turns"][0]
-                self.assertTrue(case["considered_hold"])
                 self.assertEqual((case["status"], screen["decision"], self.laya_turn(case)["decision"]), ("cancelled", "reverse", "clear"))
                 self.assertIn(expected_reason, screen["summary"])
                 self.assertTrue(all(not provider.inputs for provider in orchestrator.providers.values()))
@@ -405,10 +402,10 @@ class AutonomyTest(unittest.TestCase):
             self.store.publish_turn(case_id, token, {"agent": "laya", "stage": "screen", "decision": "clear",
                                                     "model": MODEL, "summary": "Routine payment.", "audience": "Ledger"})
         case_id, _ = self.store.transfer("canteen", 5000, "velocity-final")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.process_payment(orchestrator)
         case = self.store.dialogue(case_id)
-        self.assertTrue(case["considered_hold"])
+        self.assertEqual(case["status"], "cancelled")
         self.assertIn("Unusually rapid", case["turns"][0]["summary"])
 
     def test_cross_recipient_volume_uses_distinct_destinations_including_current(self):
@@ -418,11 +415,11 @@ class AutonomyTest(unittest.TestCase):
         case = self.store.dialogue(ref)
         self.assertEqual(case["sender_history"]["recent_distinct_recipients_10m"], 2)
         result = checkpoint_response("screen", "clear")
-        turn = LayaDecisionEngine.validate(result, "screen", case)
+        turn = LayaDecisionEngine.validate(result, case)
         self.assertIn("across several recipients", turn["summary"])
         # A payment to either of the two existing recipients cannot inflate the destination count.
         case["sender_history"]["recent_payments_to_recipient_10m"] = 2
-        self.assertNotIn("across several recipients", LayaDecisionEngine.validate(result, "screen", case)["summary"])
+        self.assertNotIn("across several recipients", LayaDecisionEngine.validate(result, case)["summary"])
 
     def test_recurring_rush_is_context_for_a_second_opinion(self):
         now = time.time()
@@ -432,7 +429,7 @@ class AutonomyTest(unittest.TestCase):
                             for day in (1, 3, 6) for i in range(8)]
                            + [("outside", now - 86400 - 3600)])
         ref, _ = self.store.transfer("new-recipient", 12500, "rush")
-        worker = self.orchestrator("reverse", screen="clear")
+        worker = self.orchestrator(screen="clear")
         self.process_payment(worker)
         self.assertEqual(self.store.dialogue(ref)["status"], "cancelled")
         self.opinion(worker, ref)
@@ -447,19 +444,19 @@ class AutonomyTest(unittest.TestCase):
         ref, _ = self.store.transfer("canteen", 60000, "third")
         case = self.store.dialogue(ref)
         result = checkpoint_response("screen", "clear")
-        turn = LayaDecisionEngine.validate(result, "screen", case)
+        turn = LayaDecisionEngine.validate(result, case)
         self.assertEqual(turn["decision"], "hold")
         self.assertIn("add up", turn["summary"])
         case["amount"] = 48500
-        self.assertEqual(LayaDecisionEngine.validate(result, "screen", case)["decision"], "clear")
+        self.assertEqual(LayaDecisionEngine.validate(result, case)["decision"], "clear")
 
     def test_one_large_transfer_does_not_turn_small_purchases_into_a_spending_burst(self):
         self.store.transfer("rent", 1812500, "monthly-rent")
         for attempt in range(5):
             self.store.transfer("canteen", 23000 + attempt * 1000, f"small-{attempt}")
         case_id, _ = self.store.transfer("canteen", 31400, "ordinary-payment")
-        orchestrator = self.orchestrator("reverse", screen="clear")
-        decision = orchestrator.decision_engine.decide("screen", self.store.dialogue(case_id), [], 12)
+        orchestrator = self.orchestrator(screen="clear")
+        decision = orchestrator.decision_engine.decide(self.store.dialogue(case_id), 12)
         self.assertEqual(decision["decision"], "clear")
         self.assertEqual(decision["assessment"]["risk_reasons"], [])
 
@@ -470,34 +467,34 @@ class AutonomyTest(unittest.TestCase):
             self.store.publish_turn(case_id, token, {"agent": "laya", "stage": "screen", "decision": "clear",
                                                     "model": MODEL, "summary": "Routine payment.", "audience": "Ledger"})
         small_id, _ = self.store.transfer("canteen", 17700, "small-burst")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.process_payment(orchestrator)
         small = self.store.dialogue(small_id)
-        self.assertEqual((small["status"], small["considered_hold"]), ("settled", False))
+        self.assertEqual(small["status"], "settled")
         self.assertEqual(small["sender_history"]["recipient_median_paise"], 48500)
         for attempt in range(3):
             self.store.transfer("canteen", 80000, f"split-{attempt}")
         outlier_id, _ = self.store.transfer("canteen", 89000, "split-total")
-        turn = orchestrator.decision_engine.decide("screen", self.store.dialogue(outlier_id), [], 12)
+        turn = orchestrator.decision_engine.decide(self.store.dialogue(outlier_id), 12)
         self.assertEqual((turn["assessment"]["raw_choice"], turn["decision"]), ("clear", "hold"))
         self.assertTrue(any("add up" in reason for reason in turn["assessment"]["risk_reasons"]))
 
     def test_small_quiet_first_payment_can_clear_but_recipient_burst_cannot(self):
         quiet_id, _ = self.store.transfer("rent", 21900, "quiet-first")
         flagged_id, _ = self.store.transfer("new-recipient", 21900, "recipient-burst")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=.63)
         self.process_payment(orchestrator)
         self.process_payment(orchestrator)
         quiet, flagged = (self.store.dialogue(ident) for ident in (quiet_id, flagged_id))
-        self.assertEqual((quiet["status"], quiet["considered_hold"]), ("settled", False))
+        self.assertEqual(quiet["status"], "settled")
         self.assertTrue(self.laya_turn(quiet)["assessment"]["quiet_first_payment"])
-        self.assertTrue(flagged["considered_hold"])
+        self.assertEqual(flagged["status"], "cancelled")
         self.assertIn("recent burst", flagged["turns"][0]["summary"])
 
     def test_shadow_hold_is_recorded_without_delaying_credit(self):
         transfer_id, _ = self.store.transfer("rent", 21900, "quiet-first")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=.63)
 
         orchestrator.run_next()
@@ -524,7 +521,7 @@ class AutonomyTest(unittest.TestCase):
                            [(f"steady-{i}", "rent", 35000, now - age * 60)
                             for i, age in enumerate((10, 22, 45, 75, 94, 120, 250, 350))])
         case_id, _ = self.store.transfer("rent", 26000, "steady")
-        orchestrator = self.orchestrator("reverse", screen="clear")
+        orchestrator = self.orchestrator(screen="clear")
         self.laya.results["screen"] = checkpoint_response("screen", "clear", probability=.64)
         orchestrator.run_next()
         self.assertEqual(self.store.dialogue(case_id)["status"], "settled")
@@ -533,8 +530,8 @@ class AutonomyTest(unittest.TestCase):
         for index in range(2):
             self.store.transfer("canteen", 82000, f"previous-{index}")
         reference, _ = self.store.transfer("canteen", 81000, "next")
-        orchestrator = self.orchestrator("reverse", screen="clear")
-        turn = orchestrator.decision_engine.decide("screen", self.store.dialogue(reference), [], 12)
+        orchestrator = self.orchestrator(screen="clear")
+        turn = orchestrator.decision_engine.decide(self.store.dialogue(reference), 12)
         self.assertEqual(turn["decision"], "hold")
         self.assertTrue(any("add up" in reason for reason in turn["assessment"]["risk_reasons"]))
 
@@ -547,7 +544,7 @@ class AutonomyTest(unittest.TestCase):
         )):
             with self.subTest(failure=str(failure)[:40]):
                 store = AutonomousStore(self.store.path.with_name(f"outage-{index}.sqlite3"), cooling_seconds=0, model_screen_min_paise=0)
-                orchestrator = self.orchestrator("settle", screen="clear")
+                orchestrator = self.orchestrator(screen="clear")
                 orchestrator.store = store
                 self.laya.results["screen"] = failure
                 routine, _ = store.transfer("canteen", 45000, "routine")
@@ -563,7 +560,7 @@ class AutonomyTest(unittest.TestCase):
 
     def test_laya_doubt_alone_does_not_hold_a_payment(self):
         reference, _ = self.store.transfer("canteen", 45000, "doubt")
-        orchestrator = self.orchestrator("settle", screen="hold")
+        orchestrator = self.orchestrator(screen="hold")
         self.process_payment(orchestrator)
         case = self.store.dialogue(reference)
         self.assertEqual((case["status"], self.laya_turn(case)["decision"]), ("settled", "hold"))

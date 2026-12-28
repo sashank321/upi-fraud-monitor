@@ -9,9 +9,10 @@ from random import Random
 from threading import Lock
 import time
 
-from replay_decisions import Fixture, LayaDecisionEngine, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, fixtures, seed
-from laya_decisions import SCREENING_POLICY, REVISION, screening_context
+from replay_decisions import Fixture, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, fixtures, seed
+from laya_decisions import LayaDecisionEngine, REVISION
 from orchestration import PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER
+from rules import SCREENING_POLICY, screening_context
 from risk_scoring import estimate
 
 SIMULATOR_SEED = 260412
@@ -81,7 +82,7 @@ def screen_all(output):
                "score": estimate(case, REVISION, SCREENING_POLICY).get("probability"), "case": case}
         if not row["direct"]:
             started = time.perf_counter()
-            row["screen"] = engine.decide("screen", case, [], 30)
+            row["screen"] = engine.decide(case, 30)
             row["laya_seconds"] = round(time.perf_counter() - started, 3)
         rows.append(row)
         if number % 60 == 0:

@@ -81,7 +81,7 @@ def evaluate(engine):
             for index, (payee, paise) in enumerate(case.recent):
                 store.transfer(payee, paise, f"recent-{index}")
             transfer_id, _ = store.transfer(case.payee, case.paise, "target", safety_signals=list(case.safety_signals))
-            decision = engine.decide("screen", store.dialogue(transfer_id), [], 12)
+            decision = engine.decide(store.dialogue(transfer_id), 12)
             actual = decision["decision"]
             print(json.dumps({"scenario": case.name, "expected": case.expected, "actual": actual,
                               "probabilities": decision["assessment"]["probabilities"],

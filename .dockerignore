@@ -21,6 +21,7 @@ models/*
 !payer_checks.py
 !qr_safety.py
 !quiet_shop.py
+!rules.py
 !second_opinions.py
 !shop_helpers.py
 !specialists.py

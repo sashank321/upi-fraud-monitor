@@ -84,7 +84,7 @@ export function ScamHelp({ payment, address, language, simulated, onReport, onCl
 }
 
 const state = (payment) => payment.cancelled_by ? "cancelled" : payment.status === "settled" ? "paid" :
-  !isPendingPayment(payment) ? "returned" : payment.cooling_off ? "waiting" : "checking";
+  !isPendingPayment(payment) ? "returned" : payment.release_after ? "waiting" : "checking";
 
 export function StateBadge({ payment, words }) {
   const name = state(payment);
@@ -94,8 +94,7 @@ export function StateBadge({ payment, words }) {
 /* What happened to the money, in one place, for the receipt and the history. */
 export function Outcome({ payment, words }) {
   if (isPendingPayment(payment)) {
-    return payment.cooling_off && payment.release_after ? <p className="payer-wait">{fill(words.wait, { time: timeLeft(payment.release_after) })}</p> :
-      payment.release_after ? <p>{words.waiting} · {timeLeft(payment.release_after)}</p> : null;
+    return payment.release_after ? <p className="payer-wait">{fill(words.wait, { time: timeLeft(payment.release_after) })}</p> : null;
   }
   if (payment.status === "settled" || payment.cancelled_by) return null;
   const facts = payment.return_reason === "safety" ? [] : (payment.facts || []).filter((fact) => fact.code !== "first_payment").map((fact) => factText(fact, words));

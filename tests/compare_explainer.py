@@ -8,24 +8,21 @@ Uses the 80 unseen payments with a phone or recipient concern from compare_evide
 """
 import argparse
 import json
-from pathlib import Path
 import re
 import subprocess
-import sys
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-from compare_listener import other_family, resume, steady
+from replay_decisions import ROOT
+from compare_listener import load_providers, other_family, resume, steady
 from compare_pipelines import exact_p
 from compare_single_reviewer import cases
 from payer_agents import LANGUAGES, ask_model, explain
 from payer_checks import bank_note, payer_facts
 
-ROOT = Path(__file__).resolve().parents[1]
 PATH = ROOT / "data/explainer.json"
 JARGON = re.compile(r"(?i)paise|danger area|advocate|coordinator|specialist|\bpanel\b|[a-z]+_[a-z]+")
 RENDER = """import { payerWords } from './web/payer-words.mjs';
+import { fill } from './counter/words.mjs';
 const input = JSON.parse(await new Promise((done) => { let text = ''; process.stdin.on('data', (part) => text += part).on('end', () => done(text)); }));
-const fill = (text, values) => text.replace(/\\{(\\w+)\\}/g, (_, key) => values[key] ?? '');
 const money = (paise) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100).replace(/\\.00$/, '');
 process.stdout.write(JSON.stringify(input.map(({ facts, language }) => { const words = payerWords[language];
   return [...facts.filter((fact) => fact.code !== 'first_payment').map((fact) => fill(words[fact.code] || '', { ...fact, usual: fact.usual ? money(fact.usual) : '' })), words.safe, words.doubt].join(' '); })));"""
@@ -92,12 +89,7 @@ def main():
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
     if args.stage == "run":
-        from app import load_config
-        from hosted_agent import HostedModel
-        from orchestration import COORDINATOR, PaymentOrchestrator
-        from specialists import SpecialistTeam
-        load_config(ROOT / "data/openbot.env")
-        providers = PaymentOrchestrator(None, HostedModel.from_environment(), SpecialistTeam(), None).providers
+        providers = load_providers(ROOT / "data/openbot.env")
         writer, other = providers["policy-explainer"], other_family(providers)
         rows = []
         for split in ("test", "rerun"):
@@ -108,7 +100,7 @@ def main():
                     first = case["sender_history"]["first_payment_to_recipient"]
                     rows.append({"facts": plain_facts(case), "codes": payer_facts(case, case["amount"]), "language": list(LANGUAGES)[len(rows) % 3],
                                  "danger": {"reports": account["scam_reports_90d"], "young": first and account["age_days"] < 30, "device": not case["context"]["device"]["recognised"]},
-                                 "bank_fixed": bank_note(case), "bank_coordinator": saved[key]["summaries"]["coordinator"]})
+                                 "bank_fixed": " ".join(bank_note(case)), "bank_coordinator": saved[key]["summaries"]["coordinator"]})
         rows = rows[:args.limit]
         fixed = json.loads(subprocess.run(["node", "--input-type=module", "-e", RENDER], cwd=ROOT, input=json.dumps([{"facts": r["codes"], "language": r["language"]} for r in rows]),
                                           capture_output=True, text=True, encoding="utf-8", check=True).stdout)

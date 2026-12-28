@@ -14,8 +14,9 @@ import time
 from urllib.error import HTTPError
 
 from hosted_agent import HostedModel, function_tool, unique_object
-from laya_decisions import SCREENING_POLICY, context_concerns, recorded_warnings, screening_context
+import rules
 import second_opinions
+from second_opinions import REVIEW_DECISIONS
 from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS
 
 
@@ -25,8 +26,6 @@ SPECIALIST_GROUP = ("signal-analyst", "ledger-reviewer", "verification-coach")
 # The IDs are kept for stored cases, credentials and OpenBot. SPECIALISTS holds the current names.
 REVIEW_GROUPS = (SPECIALIST_GROUP, ("case-brief", "policy-explainer"), (COORDINATOR,))
 REVIEW_ORDER = tuple(agent for group in REVIEW_GROUPS for agent in group)
-# A confirmed unusual payment above this amount waits before credit.
-WAIT_ABOVE_PAISE = 2_000_000
 LAYA_SECONDS = 12
 REVIEW_GROUP_BY_AGENT = {agent: index for index, group in enumerate(REVIEW_GROUPS) for agent in group}
 ALL_FACTS = ("payment_history", "sender_activity", "recipient_activity", "recipient_account", "device",
@@ -64,7 +63,6 @@ REVIEW_ASSIGNMENTS = {
         "Do not mention areas, specialists, advocates or this process."),
 }
 TOOL = "submit_payment_assessment"
-REVIEW_DECISIONS = ("settle", "reverse", "uncertain")
 RELEASE_EVIDENCE = {"payment_history", "sender_activity", "recipient_activity", "recipient_account", "device"}
 
 
@@ -223,9 +221,8 @@ class PaymentOrchestrator:
              "model": status.get(agent, {}).get("model"),
              "provider": status.get(agent, {}).get("provider"),
              "fallback_model": self.pool.fallback_model(agent),
-             "review_group": REVIEW_GROUP_BY_AGENT[agent],
              "role": REVIEW_ASSIGNMENTS[agent]}
-            for agent in REVIEW_ORDER for provider in [self.providers.get(agent)]
+            for agent in REVIEW_ORDER
         ]
 
     def run_next(self):
@@ -237,28 +234,8 @@ class PaymentOrchestrator:
     def run(self, transfer_id, token):
         """Decide at once. No AI model is called here, so an outage or a slow answer cannot delay anyone."""
         case = self.store.dialogue(transfer_id)
-        if case and case["status"] == "screening" and self.store.publish_turn(transfer_id, token, self.screen(case)) and self.decision_engine:
+        if case and case["status"] == "screening" and self.store.publish_turn(transfer_id, token, rules.decide(case)) and self.decision_engine:
             self.unread.append((transfer_id, case))
-
-    @staticmethod
-    def screen(case):
-        """Fixed rules and the payer's own answer decide."""
-        warnings, concerns = screening_context(case)[2], context_concerns(case)
-        assessment = {"screening_policy": SCREENING_POLICY, "risk_reasons": warnings, "context_concerns": concerns}
-        if case.get("safety_review"):
-            decision, summary = "reverse", "Returned because the sender reported a safety concern."
-        elif concerns:
-            decision, summary = "reverse", "Fixed rules returned this payment: " + "; ".join(concerns) + "."
-            assessment["return_reason"] = "rules"
-        elif warnings and not (case.get("sender_check") or {}).get("own_choice"):
-            decision, summary = "reverse", "Returned because the sender did not confirm an unusual payment: " + "; ".join(warnings) + "."
-            assessment["return_reason"] = "unconfirmed"
-        elif warnings:
-            decision, summary = "clear", "The sender saw why this payment is unusual and confirmed it was their own choice: " + "; ".join(warnings) + "."
-            assessment["cooling_off"] = case["amount"] > WAIT_ABOVE_PAISE
-        else:
-            decision, summary = "clear", "Fixed rules found nothing unusual."
-        return {"agent": "rules", "stage": "screen", "model": None, "audience": "Ledger", "decision": decision, "summary": summary, "assessment": assessment}
 
     def advise_next(self):
         """Record what Laya thinks of a payment that was already decided."""
@@ -267,7 +244,7 @@ class PaymentOrchestrator:
         except IndexError:
             return False
         try:
-            second_opinions.record_laya(self.store, transfer_id, self.decision_engine.decide("screen", case, [], LAYA_SECONDS))
+            second_opinions.record_laya(self.store, transfer_id, self.decision_engine.decide(case, LAYA_SECONDS))
         except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
             logging.warning("Laya's opinion was unavailable (%s)", type(error).__name__)
         return True
@@ -298,21 +275,20 @@ class PaymentOrchestrator:
         second_opinions.finish(self.store, transfer_id, token, len(REVIEW_ORDER))
 
     def review(self, case, turns, deadline, agent):
-        stage, task = "review", REVIEW_ASSIGNMENTS[agent]
         provider = self.providers.get(agent)
         for index, attempt in self.pool.attempts(agent) if provider else []:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             try:
-                result = self.request_assessment(attempt, agent, case, turns, task, min(remaining, 12))
+                result = self.request_assessment(attempt, agent, case, turns, REVIEW_ASSIGNMENTS[agent], min(remaining, 12))
                 self.pool.succeeded(agent, index, attempt)
                 return result
             except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
-                failure = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+                failure = provider_failure(error)
                 logging.warning("Assessment unavailable for %s on %s (%s)", agent, attempt.model, failure)
                 self.pool.failed(agent, index, attempt, failure)
-        return {"agent": agent, "stage": stage, "model": provider.model if provider else None,
+        return {"agent": agent, "stage": "review", "model": provider.model if provider else None,
                 "audience": "Review panel", "decision": "unavailable", "summary": "A valid assessment was unavailable."}
 
     @staticmethod
@@ -338,7 +314,7 @@ class PaymentOrchestrator:
             "recipient_account": context.get("recipient_account", recorded),
             "device": context.get("device", recorded),
             "sender_reported_safety_concerns": case.get("safety_review", []),
-            "screening_risk_reasons": recorded_warnings(case, turns),
+            "screening_risk_reasons": rules.recorded_warnings(case, turns),
         }
         specialist = agent in FACT_SCOPE
         reported = facts["sender_reported_safety_concerns"]

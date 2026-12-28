@@ -56,8 +56,6 @@ def case_summary(case):
                       markdown_observation(report["summary"])])
         if report["trace"]:
             lines.extend(["", "Evidence reviewed: " + ", ".join(tool.replace("_", " ") for tool in report["trace"]) + "."])
-    elif case.get("release_after"):
-        lines.extend(["", "Review supports release. The payment is still within the sender cancellation window."])
     elif case["status"] == "held":
         lines.extend(["", "Investigation is pending. Check the bank dashboard for the live case."])
     return "\n".join(lines)

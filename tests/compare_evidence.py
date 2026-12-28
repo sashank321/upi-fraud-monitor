@@ -13,10 +13,11 @@ import time
 from unittest.mock import patch
 
 from compare_pipelines import exact_p, interval, unseen
-from replay_decisions import LayaDecisionEngine, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, seed
-from laya_decisions import context_concerns, screening_context
+from replay_decisions import MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, seed
 from orchestration import COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP
+from laya_decisions import LayaDecisionEngine
 from payments import CONTEXT_SCENARIOS
+from rules import context_concerns, screening_context
 
 # How the reviewers' votes were counted while they still decided payments, until 28 December 2026.
 SPECIALIST_OBJECTIONS, CLEARABLE_WARNING_PAISE = 2, 2_000_000
@@ -62,7 +63,7 @@ def run(split, per_family, output, config):
         row = {"risk": f.risk, "cohort": f.cohort, "amount": f.amount, "context": facts, "direct": case["status"] == "settled",
                "warnings": screening_context(case)[2], "concerns": context_concerns(case)}
         if not row["direct"]:
-            screen = worker.decision_engine.decide("screen", case, [], 30)
+            screen = worker.decision_engine.decide(case, 30)
             row["laya"] = screen["decision"]
             if screen["decision"] == "hold":
                 for _ in range(3):

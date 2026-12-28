@@ -87,12 +87,12 @@ class ExplanationTest(unittest.TestCase):
                 "context": {"recipient_account": {"age_days": 5, "scam_reports_90d": 3, "shops_confirming_swapped_qr": 2}, "device": {"recognised": False}}}
         note = bank_note(case)
         for part in ("2 shops found this account's QR code", "3 people reported", "never used before", "10.0 times the usual ₹350", "never paid this person"):
-            self.assertIn(part, note.split("Looks normal")[0])
+            self.assertIn(part, note[0])
         case["context"] = {"recipient_account": {"age_days": 900, "scam_reports_90d": 1}, "device": {"recognised": True}}
         case["amount"], case["sender_history"]["recipient_prior_payments"] = 40000, 1
-        self.assertEqual(bank_note(case), "Danger signs: 1 person reported the recipient as a scam in the last 90 days. Looks normal: the recipient account is 2 years old; "
+        self.assertEqual(" ".join(bank_note(case)), "Danger signs: 1 person reported the recipient as a scam in the last 90 days. Looks normal: the recipient account is 2 years old; "
                                           "the sender's phone is known; the amount is 1.1 times the usual ₹350; the sender paid this person 1 time before.")
-        self.assertEqual(bank_note({"amount": 100, "sender_history": {"recipient_median_paise": None, "median_paise": None}, "context": None}), "Danger signs: the sender has never paid this person before.")
+        self.assertEqual(bank_note({"amount": 100, "sender_history": {"recipient_median_paise": None, "median_paise": None}, "context": None}), ["Danger signs: the sender has never paid this person before."])
 
 
 if __name__ == "__main__":

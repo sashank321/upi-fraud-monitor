@@ -8,7 +8,7 @@ from unittest.mock import patch
 from autonomous_store import AutonomousStore, SMALL_PAYMENT_WINDOW_SECONDS
 from laya_decisions import LayaDecisionEngine, MODEL, REVISION, SCREENING_POLICY, SHADOW_POLICY
 from operations import ledger_status
-from orchestration import PaymentOrchestrator
+import rules
 from payments import PaymentError
 
 
@@ -58,7 +58,7 @@ class SmallPaymentTest(unittest.TestCase):
                 self.assertTrue(created)
                 self.assertEqual(self.store.receiver_receipt(reference, payee)["credit_status"], "credited")
                 case = self.store.dialogue(reference)
-                self.assertEqual((case["status"], case["considered_hold"]), ("settled", False))
+                self.assertEqual(case["status"], "settled")
                 self.assertTrue(case["turns"][0]["assessment"]["model_skipped"])
                 self.assertIsNone(case["turns"][0]["model"])
                 self.assertEqual(self.store.transfer(payee, amount, key), (reference, False))
@@ -71,18 +71,18 @@ class SmallPaymentTest(unittest.TestCase):
         reference, _ = self.store.transfer("new-recipient", 1000, "burst")
         case = self.store.dialogue(reference)
         self.assertEqual(case["status"], "screening")
-        self.assertIn("recent burst", case["hold_reasons"][0])
         self.assertEqual(self.store.transfer("new-recipient", 1000, "burst"), (reference, False))
         self.assertEqual(self.store.receiver_receipt(reference, "new-recipient")["credit_status"], "pending")
         claimed, token = self.store.claim_run()
         self.assertEqual(reference, claimed)
         result = {"model": MODEL, "revision": REVISION,
                   "answer": {"choice": "clear", "probabilities": {"clear": .99, "hold": .01}}}
-        turn = LayaDecisionEngine.validate(result, "screen", case)
+        turn = LayaDecisionEngine.validate(result, case)
         self.assertEqual(turn["decision"], "hold")
         self.assertEqual(turn["assessment"]["screening_policy"], SCREENING_POLICY)
-        turn = PaymentOrchestrator.screen(case)
+        turn = rules.decide(case)
         self.assertEqual(turn["decision"], "reverse")
+        self.assertIn("recent burst", turn["summary"])
         self.assertTrue(self.store.publish_turn(reference, token, turn))
         self.assertEqual((self.store.dialogue(reference)["status"], self.store.dialogue(reference)["return_reason"]), ("cancelled", "unconfirmed"))
         self.assertTrue(ledger_status(self.store.path)["balanced"])

@@ -68,10 +68,6 @@ A person under pressure may still answer that it is their own choice. Only a tri
 
 ## Reproduction
 
-Run from the project root. The first command requires the saved local benchmark. The second generates cases without the archive. The paired files contain the prior application's outcomes and are kept in the local ignored data directory. Omit `--paired` to run only the current policy. Use `--save` with a new filename before making a future policy change.
+The rules are in [rules.py](../rules.py). `python tests/replay_payments.py` shows what they do in common situations.
 
-```powershell
-python tests/replay_decisions.py --archive data/holdout-540-results.json --paired data/decision-baseline-frozen.json
-python tests/replay_decisions.py --paired data/decision-baseline-stress.json
-python -m unittest discover -s tests -q
-```
+The paired table above describes the policy before 28 December 2026, when Laya could hold a payment. To repeat it, check out commit `4503a53` and run its `tests/replay_decisions.py`.

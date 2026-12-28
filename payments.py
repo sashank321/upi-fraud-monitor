@@ -349,16 +349,12 @@ class Store:
         item["reasons"] = evidence["reasons"]
         item["safety_review"] = safety_reasons(evidence)
         item["return_reason"] = "safety" if item["safety_review"] and item["status"] == "cancelled" else evidence.get("return_reason")
-        item["hold_reasons"] = evidence.get("hold_reasons", [])
         item["risk"] = evidence.get("risk")
         item["facts"] = evidence.get("facts", [])
-        item["cooling_off"] = bool(evidence.get("cooling_off"))
         item.pop("request_key")
         item["report"] = json.loads(item["report"]) if item["report"] else None
         if item.get("phase") == "screening" and item["status"] == "held":
             item["status"] = "screening"
-        if item.get("phase"):
-            item["considered_hold"] = bool(item["considered_hold"])
         return item
 
     @staticmethod
@@ -580,7 +576,7 @@ class Store:
             row = db.execute(
                 """SELECT t.id, t.amount, t.status, t.policy_version, t.cancelled_by, a.name AS recipient, t.evidence, j.report,
                           j.status AS investigation_status, t.request_key, t.review_note,
-                          r.phase, r.considered_hold, r.release_after, t.created_at, t.resolved_at, t.expires_at,
+                          r.phase, r.release_after, t.created_at, t.resolved_at, t.expires_at,
                           source.original_id AS retry_of, followup.retry_id, source.confirmed_by
                    FROM transfers AS t JOIN accounts AS a ON a.id = t.payee
                    LEFT JOIN investigations AS j ON j.transfer_id = t.id
@@ -610,7 +606,12 @@ class Store:
                 )]
                 for turn in case["turns"]:
                     turn["assessment"] = json.loads(turn["assessment"])
+                case.update(self.case_notes(db, transfer_id))
             return case
+
+    def case_notes(self, db, transfer_id):
+        """Extra bank-only facts, read with the case in one snapshot."""
+        return {}
 
     def record_tool(self, transfer_id, token, tool):
         with self.transaction() as db:
@@ -688,7 +689,7 @@ class Store:
             accounts = db.execute("SELECT * FROM accounts ORDER BY id").fetchall()
             transfers = db.execute(
                 """SELECT t.*, a.name AS recipient, j.status AS investigation_status, j.report,
-                           r.phase, r.considered_hold, r.release_after, source.original_id AS retry_of, followup.retry_id
+                           r.phase, r.release_after, source.original_id AS retry_of, followup.retry_id
                    FROM transfers AS t JOIN accounts AS a ON a.id = t.payee
                    LEFT JOIN investigations AS j ON j.transfer_id = t.id
                    LEFT JOIN payment_runs AS r ON r.transfer_id = t.id
@@ -734,9 +735,9 @@ class Store:
         if role == "bank":
             return state
         details = ("id", "recipient", "payee", "amount", "status", "created_at", "resolved_at", "expires_at",
-                   "phase", "considered_hold")
+                   "phase")
         if role == "sender":
-            details += ("retry_of", "retry_id", "safety_review", "hold_reasons", "cancelled_by", "release_after", "return_reason", "facts", "cooling_off")
+            details += ("retry_of", "retry_id", "safety_review", "cancelled_by", "release_after", "return_reason", "facts")
             payer = next(account for account in state["accounts"] if account["id"] == PAYER)
             return {"account": payer, "recipients": recipients,
                     "transfers": [{key: row[key] for key in details} for row in state["transfers"]]}
