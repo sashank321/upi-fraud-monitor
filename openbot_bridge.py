@@ -17,7 +17,7 @@ from specialists import SPECIALISTS
 CASE_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", re.IGNORECASE)
 MAX_REQUEST = 512 * 1024
 PROBE = "This is an automated connection test from OpenBot. Reply with one short word."
-STATUS = {"settled": "Settled", "held": "Held for agent review", "screening": "Screening",
+STATUS = {"settled": "Settled", "held": "Waiting before credit", "screening": "Screening",
           "cancelled": "Reversed", "expired": "Expired and refunded"}
 
 
@@ -188,6 +188,8 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                     sender = "Previous decision agent"
                 elif turn["agent"] == "system":
                     sender = "Ledger protection"
+                elif turn["agent"] == "rules":
+                    sender = "Fixed rules"
                 elif turn["agent"] == "waiting-period":
                     sender = "Waiting period"
                 elif turn["agent"] == "sender":
@@ -201,7 +203,7 @@ class OpenBotHandler(BaseHTTPRequestHandler):
                 revision = turn.get("assessment", {}).get("checkpoint_revision")
                 if revision:
                     model += f" · checkpoint `{revision[:12]}`"
-                decision = ("Advisory · " if turn["stage"] == "review" else "") + turn["decision"].capitalize()
+                decision = ("Advisory · " if turn["stage"] in {"review", "opinion"} else "") + turn["decision"].capitalize()
                 summary = markdown_observation(turn["summary"])
                 yield f"**{sender} → {audience}**{model}\n\n**{decision}** · {summary}\n\n"
             if case["status"] not in {"screening", "held"} or time.monotonic() >= deadline or "watch" not in text.lower():

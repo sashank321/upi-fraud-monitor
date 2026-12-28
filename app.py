@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from autonomous_store import AutonomousStore
 import qr_safety
+import second_opinions
 import shop_helpers
 from demo_auth import ACCOUNTS, DemoAuth
 from hosted_agent import HostedModel
@@ -405,6 +406,13 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self.send_json(201 if created else 200, {"id": transfer_id,
                                                         "status": self.store.investigation_case(transfer_id)["status"]})
+            elif self.path.startswith("/api/bank/case/") and self.path.endswith("/second-opinion"):
+                bank = self.identity("bank")
+                case_id = self.path.removeprefix("/api/bank/case/").removesuffix("/second-opinion")
+                if not self.orchestrator or not CASE_ID.fullmatch(case_id):
+                    raise PaymentError("Case not found.", 404)
+                second_opinions.request(self.store, case_id, bank["username"])
+                self.send_json(202, {"status": "waiting"})
             elif self.path == "/api/bank/reset-sender-balance":
                 bank = self.identity("bank")
                 if self.pilot:
@@ -489,10 +497,9 @@ def serve(database, port, bind, ag_ui_port, ag_ui_internal, public_url=None, sig
             Thread(target=bridge.serve_forever, daemon=True).start()
         Thread(target=work_until_stopped, args=(stop, store.expire, 1), daemon=True).start()
         Thread(target=work_until_stopped,
-               args=(stop, partial(orchestrator.run_next, "screening"), 0.2), daemon=True).start()
-        for _ in range(2):
-            Thread(target=work_until_stopped,
-                   args=(stop, partial(orchestrator.run_next, "deliberating"), 0.4), daemon=True).start()
+               args=(stop, orchestrator.run_next, 0.2), daemon=True).start()
+        for opinion in (orchestrator.advise_next, orchestrator.opinion_next):
+            Thread(target=work_until_stopped, args=(stop, opinion, 0.5), daemon=True).start()
         Thread(target=work_until_stopped, args=(stop, auth.purge, 3600), daemon=True).start()
         print(f"UPI Fraud Monitor is running at {public_url or f'http://127.0.0.1:{server.server_port}'}", flush=True)
         try:

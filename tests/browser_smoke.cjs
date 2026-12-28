@@ -22,6 +22,7 @@ from types import SimpleNamespace
 import time
 from tempfile import TemporaryDirectory
 from operations import ledger_status
+import second_opinions
 with TemporaryDirectory() as folder:
     store = AutonomousStore(Path(folder) / "test.sqlite3")
     login = Path(folder) / "test.signins.json"
@@ -35,16 +36,14 @@ with TemporaryDirectory() as folder:
     result = {"model": MODEL, "revision": REVISION,
               "answer": {"choice": "clear", "probabilities": {"clear": 0.8, "hold": 0.2}}}
     screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(ref))
-    store.publish_turn(ref, token, dict(screen, audience="Review"))
-    _, token = store.claim_run("deliberating")
-    store.publish_turn(ref, token, dict(stage="final", agent="system", model=None, audience="Ledger",
-                                       decision="reverse", summary="Test reversal."))
+    store.publish_turn(ref, token, PaymentOrchestrator.screen(store.dialogue(ref)))
+    second_opinions.record_laya(store, ref, screen)
     outside, _ = store.transfer("new-recipient", 500000, "outside-model-range")
-    _, token = store.claim_run("screening")
+    _, token = store.claim_run()
     screen = LayaDecisionEngine.validate(result, "screen", store.dialogue(outside))
     assert screen["decision"] == "hold" and screen["assessment"]["risk"]["unavailable"] == "amount"
-    store.publish_turn(outside, token, dict(screen, audience="Review"))
-    store.cancel_pending(outside, "sender")
+    store.publish_turn(outside, token, PaymentOrchestrator.screen(store.dialogue(outside)))
+    second_opinions.record_laya(store, outside, screen)
     handler = partial(Handler, store=store, auth=auth, model=None, public_url=None, openbot_url=None,
                       orchestrator=PaymentOrchestrator(store, None, SimpleNamespace(models={})))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:

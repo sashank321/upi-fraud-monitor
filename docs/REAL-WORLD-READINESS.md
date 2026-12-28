@@ -32,7 +32,7 @@ These cannot be solved in this repository.
 4. **Privacy.** Payment facts go to outside AI providers. Real customer data needs consent, a contract and a review under India's data protection law, or models hosted by the partner.
 5. **Verified shop registration**, and a way for a shop to update its account safely.
 6. **Independent security testing**, individual staff logins with a second factor, audit records that cannot be altered, and people on call.
-7. **Scale.** One server, one database file and one screening model. It admits eight unsettled payments at a time. UPI needs answers in seconds. Payments that need reviewers still take longer.
+7. **Scale.** One server, one database file and one screening model. It admits eight unsettled payments at a time. UPI needs answers in seconds. Decisions here take well under one, because no AI model is called first.
 8. **A complaints route** with a person who can overturn a decision.
 9. **Trials with real shopkeepers and customers**, including people who do not read, and native speakers checking every message.
 

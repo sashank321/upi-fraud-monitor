@@ -15,9 +15,12 @@ from unittest.mock import patch
 from compare_pipelines import exact_p, interval, unseen
 from replay_decisions import LayaDecisionEngine, MODEL_SCREEN_MIN_PAISE, ReplayStore, ROOT, seed
 from laya_decisions import context_concerns, screening_context
-from orchestration import CLEARABLE_WARNING_PAISE, COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP, SPECIALIST_OBJECTIONS
+from laya_decisions import SMALL_NEW_ACCOUNT_PAISE
+from orchestration import COORDINATOR, PaymentOrchestrator, REVIEW_GROUPS, REVIEW_ORDER, SPECIALIST_GROUP
 from payments import CONTEXT_SCENARIOS
 
+# How the reviewers' votes were counted while they still decided payments, until 28 December 2026.
+SPECIALIST_OBJECTIONS, CLEARABLE_WARNING_PAISE = 2, 2_000_000
 SEEDS = {"dev": 881001, "test": 990417, "rerun": 335577}
 # Chance of a new device, an account under 30 days old, and a scam report. Invented, and the main driver of the result.
 CONTEXT = {
@@ -93,7 +96,9 @@ def outcomes(row):
             "rules + evidence points": points < 2,
             "AI panel, warnings always return": panel and not row["warnings"],
             "AI panel, may clear warnings": panel,
-            "current: ask payer, panel on concerns": panel if row["concerns"] else True,
+            "earlier: panel on concerns": panel if row["concerns"] else True,
+            "fixed rules: any concern": not row["concerns"],
+            "current: fixed rules": not row["concerns"] or bool(len(row["concerns"]) == 1 and young and row["amount"] <= SMALL_NEW_ACCOUNT_PAISE),
             "AI panel, clears up to the limit": panel and not (row["warnings"] and row["amount"] > CLEARABLE_WARNING_PAISE)}
 
 
@@ -121,7 +126,7 @@ def report(output):
           "median seconds", sorted(r["seconds"] for r in panels)[len(panels)//2])
     same = [sum((r["votes"][a] == "settle") == (r["votes"][b] == "settle") for r in panels) / len(panels) for a, b in combinations(REVIEW_ORDER, 2)]
     skipped = [r for r in panels if not r["concerns"]]
-    print(f"Without a concern, reviewers released {sum(outcomes(r)['AI panel, may clear warnings'] for r in skipped)} of {len(skipped)}. The current flow no longer waits for them.")
+    print(f"Without a concern, reviewers released {sum(outcomes(r)['AI panel, may clear warnings'] for r in skipped)} of {len(skipped)}. Fixed rules now decide.")
     print("pair agreement mean", round(sum(same) / len(same), 2), "min", round(min(same), 2))
     for agent in REVIEW_ORDER:
         c = Counter(("risky" if r["risk"] else "ordinary") + " " + r["votes"][agent] for r in panels)

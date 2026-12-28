@@ -12,7 +12,7 @@ export const timestamp = (seconds) => new Date(seconds * 1000).toLocaleTimeStrin
 export const activityTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric",
   hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-export const statuses = { screening: "Screening", held: "Held for agent review", settled: "Settled",
+export const statuses = { screening: "Screening", held: "Waiting", settled: "Settled",
   cancelled: "Reversed", cancelled_by_sender: "Cancelled by sender", expired: "Expired and refunded" };
 
 export const paymentStatus = (payment) => payment?.cancelled_by ? "cancelled_by_sender" : payment?.status;

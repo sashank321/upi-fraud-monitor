@@ -3,7 +3,7 @@ import { role, money, displayMoney, api, useFeed, Card, Intro, Notice } from "./
 
 const walkthroughSteps = [
   { icon: "↗", label: "Confirm" }, { icon: "◎", label: "Screen" },
-  { icon: "⚑", label: "Review" }, { icon: "✓", label: "Resolve" },
+  { icon: "⚑", label: "Decide" }, { icon: "✓", label: "Resolve" },
 ];
 
 const walkthroughs = [{
@@ -11,7 +11,7 @@ const walkthroughs = [{
   steps: [
     ["The payer confirms", "The payer checks the name, UPI ID and amount, then slides to pay."],
     ["The rules find nothing unusual", "The amount, recent activity, phone and recipient account all look ordinary. Laya’s opinion is recorded."],
-    ["No review is needed", "In testing, reviewers released every payment without a concern. Making people wait for them helped nobody."],
+    ["Fixed rules clear it", "The same facts always give the same answer. No AI model decides."],
     ["The receiver gets the credit", "The reserved money moves to the canteen, usually within about a second."],
   ],
 }, {
@@ -26,9 +26,9 @@ const walkthroughs = [{
   name: "Reported account", detail: "Others reported a scam", recipient: "New recipient", amount: 70000, outcome: "Returned",
   steps: [
     ["The app warns the payer", "Three people reported this account and it is 21 days old. The payer sees this before paying."],
-    ["A concern sends it to review", "The payer’s confirmation cannot clear a scam report or a new account."],
-    ["Six reviewers weigh the evidence", "Three specialists each see one area. Two advocates argue opposite cases, and the coordinator decides."],
-    ["The money goes back", "The payer sees the reason and how to check with the person safely."],
+    ["The payer still wants to pay", "Their confirmation cannot clear a scam report."],
+    ["Fixed rules return it", "A scam report, a phone nobody confirmed, or a first payment above ₹200 to an account under 30 days old is always returned."],
+    ["The money goes back", "The payer sees the reason straight away. Bank staff can ask six AI reviewers for a second opinion, which cannot change the decision."],
   ],
 }];
 
@@ -123,7 +123,7 @@ function GuideBenchmark() {
       <p>160 invented payments that were not used for tuning: 80 risky and 80 ordinary, tested on 26 December 2026.</p></div>
     <Card className="guide-results-detail"><table><thead><tr><th scope="col">Version</th><th scope="col">Risky stopped</th><th scope="col">Ordinary returned</th><th scope="col">Correct</th></tr></thead>
       <tbody>{results.map(([name, stopped, returned, correct]) => <tr key={name}><th scope="row">{name}</th><td>{stopped} of 80</td><td>{returned} of 80</td><td>{correct} of 160</td></tr>)}</tbody></table>
-      <p className="guide-result-finding"><strong>Better evidence helped. More AI did not.</strong> The simple rule returns any payment with a phone or account concern, and it matches six reviewers. The reviewers now run only on those payments, where they explain the decision.</p>
+      <p className="guide-result-finding"><strong>Better evidence helped. More AI did not.</strong> The simple rule returns any payment with a phone or account concern, and it matches six reviewers. So fixed rules now decide, and the reviewers give a second opinion only when bank staff ask.</p>
       <p>The phone and account evidence is invented and largely drives these numbers. Nothing here has been tested on real fraud. The app now also asks the payer about unusual payments, and no simulation can show how pressured people answer.</p>
       <p><a href="https://github.com/sashank321/upi-fraud-monitor/blob/main/docs/PIPELINE-COMPARISON.md" target="_blank" rel="noopener noreferrer">Full method and limits ↗</a></p></Card>
   </section>;
@@ -176,9 +176,9 @@ export function Guide() {
     Follow a simulated UPI payment from confirmation to credit or reversal.</Intro><Notice error>{error}</Notice>
     <GuideWalkthrough />
     <section className="guide-section" aria-labelledby="guide-agents"><div className="guide-section-heading">
-      <h2 id="guide-agents">Who makes each decision?</h2><p>Fixed rules decide first. An unusual payment is explained to the payer, who is asked if someone is telling them to pay. Only a concern about the phone or the recipient account goes to the AI reviewers. Release then needs all six assessments, the coordinator’s support and fewer than two specialist objections. Laya gives advice that is recorded and never decides. If an AI service is down, the rules still work.</p></div>
+      <h2 id="guide-agents">Who makes each decision?</h2><p>Fixed rules decide every payment. An unusual one is explained to the payer, who is asked if someone is telling them to pay. A scam report, an unconfirmed new phone, or a first payment above ₹200 to a very new account is returned. Laya’s opinion is recorded. Bank staff can ask six AI reviewers for a second opinion. Neither can move money.</p></div>
       <div className="guide-agents">{data?.agents.map((agent) => <Card key={agent.id} className="guide-agent">
-        <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Recorded advice only" : "Reviews payments with a concern"}</small></span>
+        <details><summary><span><strong>{agent.name}</strong><small>{agent.id === "laya" ? "Recorded advice only" : "Second opinion when bank staff ask"}</small></span>
           <span className="guide-expand" aria-hidden="true">+</span></summary>
           <div className="guide-disclosure"><p>{agent.role}</p><code>{agent.model || "Awaiting provider configuration"}</code>
             {agent.fallback_model && <small className="fallback-label">Fallback · {agent.fallback_model}</small>}
@@ -191,7 +191,7 @@ export function Guide() {
       <div className="guide-protections">
         <Card><details><summary>Before you pay</summary><p>Check the recipient name and UPI ID. Report pressure in the Sender form. Use spending limits or the Stop Switch to control new transfers.</p>
           <a href="https://www.npci.org.in/fraud-awareness" target="_blank" rel="noopener noreferrer">NPCI fraud awareness ↗</a></details></Card>
-        <Card><details><summary>While funds are reserved</summary><p>The sender can cancel a pending transfer. A large unusual payment waits before credit. An incomplete review or expired deadline returns the reservation.</p></details></Card>
+        <Card><details><summary>While funds are reserved</summary><p>The sender can cancel a pending transfer. A large unusual payment waits before credit. An expired deadline returns the reservation.</p></details></Card>
         <Card><details><summary>Check what reached the receiver</summary><p>Use the reference shown in Sender to check Receiver’s ledger. Confirm credit before paying again or issuing a refund.</p>
           <a href="https://www.npci.org.in/product/myupi.html" target="_blank" rel="noopener noreferrer">NPCI MyUPI help ↗</a></details></Card>
         <Card><details><summary>Report suspected fraud</summary><p>Contact your bank using its official channels. In India, you can report financial cyber fraud through 1930 or the National Cyber Crime Reporting Portal. Keep your payment reference.</p>

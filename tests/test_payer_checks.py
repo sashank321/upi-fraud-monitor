@@ -4,6 +4,8 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
+from random import Random
+import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -13,9 +15,10 @@ from unittest.mock import patch
 from app import Handler
 from autonomous_store import COOLING_SECONDS, AutonomousStore
 from demo_auth import DemoAuth
+from laya_decisions import screening_context
 from operations import ledger_status
 from orchestration import PaymentOrchestrator
-from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE
+from payer_checks import ConfirmationNeeded, NEW_DEVICE_LIMIT_PAISE, payer_facts
 from payments import PaymentError
 from types import SimpleNamespace
 
@@ -31,7 +34,7 @@ class PayerCheckTest(unittest.TestCase):
 
     def pay(self, payee, amount, key="key", answers=None, **options):
         reference, _ = self.store.transfer(payee, amount, key, answers=answers or {}, **options)
-        self.worker.run_next("screening")
+        self.worker.run_next()
         return reference
 
     def asked(self, *args, **options):
@@ -100,7 +103,29 @@ class PayerCheckTest(unittest.TestCase):
 
     def test_confirmation_does_not_clear_a_reported_or_new_account(self):
         reference = self.pay("rent", 45000, answers=SURE, scenario="reported_account")
-        self.assertEqual(self.store.dialogue(reference)["status"], "held")
+        case = self.store.dialogue(reference)
+        self.assertEqual((case["status"], case["return_reason"]), ("cancelled", "rules"))
+
+    def test_every_warning_is_asked_about_before_money_moves(self):
+        """The rules return an unconfirmed warning, so a payer must never meet one without being asked."""
+        rng, kinds = Random(5), set()
+        for _ in range(4000):
+            usual, amount = rng.choice((5000, 20000, 48500, 90000, 400000)), rng.randrange(100, 3000000)
+            known, recent = rng.random() < .5, rng.randrange(0, 14)
+            to_recipient = rng.randrange(0, recent + 1)
+            evidence = {"sender_history": {"prior_payments": rng.randrange(0, 40), "median_paise": usual, "recipient_median_paise": rng.randrange(1000, 500000) if known else None,
+                                           "first_payment_to_recipient": not known, "recipient_prior_payments": rng.randrange(1, 9) if known else 0, "recent_payments_10m": recent,
+                                           "recent_amount_paise_10m": recent * rng.randrange(1000, 90000), "largest_recent_payment_paise": rng.randrange(0, 90000), "recent_distinct_recipients_10m": rng.randrange(0, 4),
+                                           "recent_payments_to_recipient_10m": to_recipient, "recent_amount_to_recipient_paise_10m": to_recipient * rng.randrange(1000, 90000),
+                                           "smallest_recent_payment_to_recipient_paise": rng.randrange(100, 90000) if to_recipient else None},
+                        "recipient_activity": {"distinct_senders": rng.randrange(0, 12), "distinct_senders_30m": rng.randrange(0, 8)},
+                        "context": {"device": {"recognised": rng.random() < .8}, "recipient_account": {"age_days": rng.randrange(1, 900), "scam_reports_90d": 0}}}
+            warnings = screening_context({**evidence, "amount": amount})[2]
+            if len(warnings) == 1:  # Alone, so no other warning can hide a missing question.
+                kinds.add(warnings[0])
+                self.assertTrue(any(fact["code"] != "new_device" for fact in payer_facts(evidence, amount)), evidence)
+        source = (Path(__file__).parents[1] / "laya_decisions.py").read_text(encoding="utf-8")
+        self.assertEqual(kinds, set(re.findall(r'reasons\.append\("([^"]+)"\)', source)))
 
     def test_new_phone_is_limited_not_refused(self):
         first = self.pay("canteen", 40000, "a", scenario="new_device", device_confirmed=True)

@@ -2,13 +2,13 @@ agents:
   - id: fraud-investigator
     name: Laya Case Monitor
     title: Live decisions and investigation
-    role_description: Follow the local Laya decision engine, six hosted reviewers, and the simulated payment outcome. Use Watch followed by a case ID.
+    role_description: Follow the fixed rules, any AI second opinion, and the simulated payment outcome. Use Watch followed by a case ID.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}
   - id: coordinator
     name: Investigation Coordinator
-    title: Panel decision
-    role_description: Read the decision and the evidence areas that settled one held payment.
+    title: Second opinion
+    role_description: Read what the six AI reviewers think about one payment. Fixed rules make the decision.
     type: remote-ag-ui
     endpoint: ${UPI_OPENBOT_ENDPOINT}/coordinator
   - id: signal-analyst

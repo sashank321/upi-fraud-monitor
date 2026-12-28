@@ -32,7 +32,7 @@ On 160 invented payments that were not used for tuning:
 | Six AI reviewers with new evidence | 64 of 80 | 11 of 80 |
 | One simple rule with the same evidence | 66 of 80 | 14 of 80 |
 
-**Better evidence helped. More AI did not.** The reviewers now run only when there is a concern about the phone or the recipient account, where they explain the decision. The evidence is invented and largely drives these numbers. [Method and limits](docs/PIPELINE-COMPARISON.md)
+**Better evidence helped. More AI did not.** So fixed rules decide every payment at once. Bank staff can ask six AI reviewers for a second opinion, which cannot change a decision or move money. The evidence is invented and largely drives these numbers. [Method and limits](docs/PIPELINE-COMPARISON.md)
 
 In a separate simulation, the payments-stopped warning found a fully swapped code within three days at 59 of 60 shops with ten payments a day, and usually missed a swap that took only half the payments. The daily sign is meant to cover that gap. [Details](docs/QR-SAFETY.md)
 
@@ -55,9 +55,9 @@ Open <http://127.0.0.1:8000> and sign in as `bank` with the password from `data/
 1. **Sender:** send ₹45,000 to Campus Canteen and answer the question.
 2. **Sender:** choose **Scan a shop's QR code**, then **A scammer's code pasted over it**.
 3. **Receiver:** turn on voice and show the example of payments stopping.
-4. **Sender:** pick a reported account under **Simulated situation**, then read the reviewers' reasons in **Bank operations**.
+4. **Sender:** pick a reported account under **Simulated situation**. Then open the payment in **Bank operations** and choose **Ask six AI reviewers**.
 
-![Bank operations shows the evidence and each reviewer's finding](docs/images/bank-review.png)
+![Bank operations shows why the rules returned a payment](docs/images/bank-review.png)
 
 ## Documents
 
@@ -68,7 +68,7 @@ Open <http://127.0.0.1:8000> and sign in as `bank` with the password from `data/
 | [Counter check](docs/COUNTER-CHECK.md) | The phone app and a guide for trying it with shopkeepers |
 | [Using the simulator](docs/USING-THE-SIMULATOR.md) | Every screen, setting and developer command |
 | [Research](docs/UPI-FRAUD-RESEARCH.md) | The studies behind the design, and which ideas failed our tests |
-| [How decisions are made](docs/PAYMENT-FLOW.md) | Payment flow, rules and reviewers |
+| [How decisions are made](docs/PAYMENT-FLOW.md) | Payment flow, rules and AI second opinions |
 
 ## Test it
 

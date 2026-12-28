@@ -50,15 +50,17 @@ def run(engine, f):
         assert store.dialogue(ref)["sender_history"]["recent_payments_10m"] == len(f.recent), f.id
         assert created and store.transfer(f.payee, f.amount, f.id, safety_signals=signals) == (ref, False)
         worker = PaymentOrchestrator(store, None, SimpleNamespace(models={}), engine)
-        screened = worker.run_next("screening")
+        screened = worker.run_next()
+        worker.advise_next()
         case = store.dialogue(ref)
         turn = case["turns"][0]
         assessment = turn["assessment"]
         state = case["status"]
         probability = None
         if screened:
-            assert assessment.get("checkpoint_revision") == REVISION, (f.id, turn["summary"])
-            risk = assessment["risk"]
+            laya = next(item for item in case["turns"] if item["stage"] == "opinion")
+            assert laya["assessment"]["checkpoint_revision"] == REVISION, (f.id, laya["summary"])
+            risk = laya["assessment"]["risk"]
             probability = risk.get("probability")
             reason = risk.get("unavailable", "score")
             if reason == "score":
@@ -66,15 +68,12 @@ def run(engine, f):
             else:
                 assert probability is None
             if assessment["risk_reasons"]:
-                assert state == "held", f.id
-            assert state == ("settled" if turn["decision"] == "clear" else "held")
+                assert state == "cancelled", f.id
+            assert state == ("settled" if turn["decision"] == "clear" else "cancelled")
         else:
-            assert assessment["model_skipped"] and "risk" not in assessment
+            assert assessment["model_skipped"]
             reason = "stop" if f.safety else "direct"
             assert state == ("cancelled" if f.safety else "settled")
-        if state == "held":
-            assert store.receiver_receipt(ref, f.payee)["credit_status"] == "pending"
-            store.cancel_pending(ref, "test-cleanup")
         credit = store.receiver_receipt(ref, f.payee)["credit_status"]
         assert credit == ("credited" if state == "settled" else "not_credited")
         final = store.dialogue(ref)
@@ -100,7 +99,7 @@ def main():
         print(f.id, state, reason, p, flush=True)
         assert reason == expected, f.id
         if f.id in {"high-velocity", "exact-concentration", "large-first"} or f.id.startswith("minimum"):
-            assert state == "held", f.id
+            assert state == "cancelled", f.id
     counts, outcomes, coverage = Counter(), Counter(), Counter()
     errors, losses = [], []
     for f in fixtures(seed=781923):

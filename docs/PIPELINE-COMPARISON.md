@@ -112,7 +112,15 @@ The panel again beat the points rule (12 better, 1 worse, p = 0.003). Across bot
 
 ## What the app does with this now
 
-Across both runs, reviewers released all 69 held payments that had no phone or account concern. The app no longer sends those to them. It asks the payer instead, and accuracy on these 160 payments is unchanged at 133 correct. Reviewers still handle payments with a concern.
+Since 28 December 2026 fixed rules decide every payment, and the reviewers give a second opinion only when bank staff ask. [Policy and reasons](DECISION-POLICY.md)
+
+| On the 160 unseen payments | Risky stopped | Ordinary returned | Correct |
+| --- | ---: | ---: | ---: |
+| Reviewers decide when there is a concern | 64 of 80 | 11 of 80 | 133 |
+| Rules return every concern | 66 of 80 | 14 of 80 | 132 |
+| **Current rules**, which let ₹200 or less through to new accounts | 65 of 80 | 14 of 80 | 131 |
+
+The ₹200 limit was chosen with these payments in view, so its row is not an independent test. It exists for new shopkeepers, and no test payment represents one.
 
 ## One reviewer against six
 

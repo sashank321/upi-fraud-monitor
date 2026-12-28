@@ -78,25 +78,20 @@ class PilotTest(unittest.TestCase):
             self.assertTrue(store.transfer("canteen", 60000, "next-day")[1])
         self.assertTrue(ledger_status(self.path)["balanced"])
 
-    def test_approved_hold_stays_cancellable_until_credit_posts(self):
+    def test_waiting_payment_stays_cancellable_until_credit_posts(self):
         now = time.time()
-        screen = {"stage": "screen", "agent": "laya", "model": None, "audience": "Panel",
-                  "decision": "hold", "summary": "Unusual history.",
-                  "assessment": {"risk_reasons": ["Amount exceeds the usual payment"]}}
-        final = {"stage": "final", "agent": "laya", "model": None, "audience": "Ledger",
-                 "decision": "settle", "summary": "Review supports release."}
+        screen = {"stage": "screen", "agent": "laya", "model": None, "audience": "Ledger",
+                  "decision": "clear", "summary": "Confirmed by the sender.",
+                  "assessment": {"risk_reasons": ["Amount exceeds the usual payment"], "cooling_off": True}}
         with patch("payments.time.time", return_value=now):
             transfer, _ = self.store.transfer("canteen", 45000, "scheduled")
             _, token = self.store.claim_run()
-            self.assertTrue(self.store.publish_turn(transfer, token, screen))
-            _, token = self.store.claim_run("deliberating")
         completed_at = now + 35
         with patch("payments.time.time", return_value=completed_at):
-            self.assertTrue(self.store.publish_turn(transfer, token, final))
+            self.assertTrue(self.store.publish_turn(transfer, token, screen))
             state = self.store.dialogue(transfer)
             self.assertEqual(state["status"], "held")
-            self.assertEqual(state["hold_reasons"], screen["assessment"]["risk_reasons"])
-            self.assertEqual(state["release_after"], completed_at + self.store.held_release_seconds)
+            self.assertEqual(state["release_after"], completed_at + self.store.cooling_seconds)
             self.assertIsNone(self.store.claim_run())
             self.assertEqual(self.store.receiver_receipt(transfer, "canteen")["credit_status"], "pending")
             self.store.expire()
@@ -119,7 +114,7 @@ class PilotTest(unittest.TestCase):
             for task in tasks:
                 task.result()
             self.store.expire()
-            self.assertFalse(self.store.publish_turn(transfer, token, final))
+            self.assertFalse(self.store.publish_turn(transfer, token, screen))
         result = self.store.dialogue(transfer)
         credit = self.store.receiver_receipt(transfer, "canteen")["credit_status"]
         self.assertEqual(credit, "credited" if result["status"] == "settled" else "not_credited")
@@ -131,8 +126,6 @@ class PilotTest(unittest.TestCase):
             completed, _ = self.store.transfer("rent", 45000, "scheduled-release")
             _, lease = self.store.claim_run()
             self.assertTrue(self.store.publish_turn(completed, lease, screen))
-            _, lease = self.store.claim_run("deliberating")
-            self.assertTrue(self.store.publish_turn(completed, lease, final))
             deadline = self.store.dialogue(completed)["release_after"]
         with patch("payments.time.time", return_value=deadline):
             self.store.expire()
@@ -140,41 +133,35 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(self.store.receiver_receipt(completed, "rent")["credit_status"], "credited")
         self.assertEqual(self.store.view("receiver", "rent")["account"]["available"], 45000)
 
-    def test_approval_too_close_to_deadline_returns_funds(self):
-        screen = {"stage": "screen", "agent": "laya", "model": None, "audience": "Panel",
-                  "decision": "hold", "summary": "Held for review."}
-        final = {**screen, "stage": "final", "audience": "Ledger", "decision": "settle",
-                 "summary": "Review supports release."}
-        transfer, _ = self.store.transfer("canteen", 45000, "late-approval")
-        _, lease = self.store.claim_run("screening")
-        self.assertTrue(self.store.publish_turn(transfer, lease, screen))
+    def test_a_late_waiting_period_still_ends_before_the_deadline(self):
+        screen = {"stage": "screen", "agent": "laya", "model": None, "audience": "Ledger", "decision": "clear",
+                  "summary": "Confirmed by the sender.", "assessment": {"cooling_off": True}}
+        transfer, _ = self.store.transfer("canteen", 45000, "late-wait")
         cutoff = self.store.dialogue(transfer)["expires_at"]
-        with patch("payments.time.time", return_value=cutoff - self.store.held_release_seconds + 1):
-            _, lease = self.store.claim_run("deliberating")
-            self.assertTrue(self.store.publish_turn(transfer, lease, final))
-        case = self.store.dialogue(transfer)
-        self.assertEqual((case["status"], case["turns"][-1]["decision"]), ("cancelled", "reverse"))
-        self.assertIn("finished too late", case["turns"][-1]["summary"])
-        self.assertEqual(self.store.receiver_receipt(transfer, "canteen")["credit_status"], "not_credited")
+        with patch("payments.time.time", return_value=cutoff - 30):
+            _, lease = self.store.claim_run()
+            self.assertTrue(self.store.publish_turn(transfer, lease, screen))
+        self.assertEqual(self.store.dialogue(transfer)["release_after"], cutoff - 5)
+        with patch("payments.time.time", return_value=cutoff - 4):
+            self.store.expire()
+        self.assertEqual(self.store.receiver_receipt(transfer, "canteen")["credit_status"], "credited")
         self.assertEqual(ledger_status(self.path)["reserved_paise"], 0)
 
     def test_late_report_stops_model_clear_or_scheduled_credit(self):
-        for queued_review in (False, True):
-            with self.subTest(queued_review=queued_review):
-                store = AutonomousStore(self.path.with_name(f"late-{queued_review}.sqlite3"))
+        for waiting in (False, True):
+            with self.subTest(waiting=waiting):
+                store = AutonomousStore(self.path.with_name(f"late-{waiting}.sqlite3"))
                 payment, _ = store.transfer("canteen", 45000, "original")
-                _, lease = store.claim_run("screening")
+                _, lease = store.claim_run()
                 turn = {"stage": "screen", "agent": "laya", "model": None, "audience": "Ledger",
-                        "decision": "hold" if queued_review else "clear", "summary": "Test result."}
-                if queued_review:
+                        "decision": "clear", "summary": "Test result.", "assessment": {"cooling_off": waiting}}
+                if waiting:
                     self.assertTrue(store.publish_turn(payment, lease, turn))
-                    _, lease = store.claim_run("deliberating")
-                    self.assertTrue(store.publish_turn(payment, lease, {**turn, "stage": "final", "decision": "settle"}))
                 reported, _ = store.transfer("canteen", 1000, "warning", safety_signals=["pay_to_receive"])
                 self.assertEqual(store.dialogue(reported)["status"], "cancelled")
                 self.assertEqual(store.dialogue(payment)["status"], "cancelled")
-                if queued_review:
-                    with patch("autonomous_store.time.time", return_value=time.time() + store.held_release_seconds + 1):
+                if waiting:
+                    with patch("autonomous_store.time.time", return_value=time.time() + store.cooling_seconds + 1):
                         store.expire()
                 else:
                     self.assertFalse(store.publish_turn(payment, lease, turn))
@@ -187,14 +174,14 @@ class PilotTest(unittest.TestCase):
 
     def test_report_works_with_full_queue_paused_debits_and_no_available_balance(self):
         reference, _ = self.store.transfer("canteen", 10000000, "all")
-        _, lease = self.store.claim_run("screening")
+        _, lease = self.store.claim_run()
         self.store.change_controls("pause", "sender")
         with ThreadPoolExecutor(max_workers=3) as workers:
             results = list(workers.map(lambda _: self.store.report_concern("canteen", ["remote_access"], "one"),
                                        range(3)))
         self.assertEqual(results, [results[0]] * 3)
         self.assertEqual(results[0]["stopped"], 1)
-        self.assertFalse(self.store.publish_turn(reference, lease, {"stage": "screen", "decision": "clear"}))
+        self.assertFalse(self.store.publish_turn(reference, lease, {"stage": "screen", "decision": "clear", "summary": ""}))
         self.assertEqual(self.store.queue_status()["pending"], 0)
         self.assertEqual(self.store.view("sender")["account"]["available"], 10000000)
         self.assertEqual(self.store.receiver_receipt(reference, "canteen")["credit_status"], "not_credited")

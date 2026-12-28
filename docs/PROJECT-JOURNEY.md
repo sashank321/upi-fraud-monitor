@@ -98,7 +98,11 @@ Testing caught one bug before release. The "new to you" warning first counted pa
 
 A listener for the payer's own words and an explainer were built and tested against choices that need no AI. The listener was slightly ahead but not clearly better. The explainer often left out the danger. [Results](PIPELINE-COMPARISON.md#listener-and-explainer). A fixed bank note, written only as a comparison, beat the coordinator's summary 38 to 0 and is now in the app.
 
-## 9. Direction from here
+## 9. Rules decide
+
+On 28 December fixed rules took over every decision, and the six agents became an optional second opinion for bank staff. The plain rule had one serious flaw: it would have returned every first payment to a new shopkeeper. Small payments to new accounts now pass. Testing also found that repeating a failed opinion kept a summary written without the missing reviewer, so everything after a missing answer is now asked again.
+
+## 10. Direction from here
 
 **The focus moves from more AI to protecting the shopkeeper.** Two results support this. Independent evidence helped far more than extra reviewers, and the shopkeeper is protected whichever app customers use.
 

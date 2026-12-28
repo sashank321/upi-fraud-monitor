@@ -636,9 +636,11 @@ class Store:
         with self.connection() as db:
             row = db.execute(
                 """WITH screen AS (
-                       SELECT decision, assessment FROM payment_turns WHERE stage = 'screen'
-                         AND COALESCE(json_extract(assessment, '$.model_skipped'), 0) = 0
-                       ORDER BY sequence DESC LIMIT ?
+                       SELECT CASE s.decision WHEN 'reverse' THEN 'hold' ELSE s.decision END AS decision,
+                              COALESCE(o.assessment, s.assessment) AS assessment
+                       FROM payment_turns s LEFT JOIN payment_turns o ON o.transfer_id = s.transfer_id AND o.stage = 'opinion'
+                       WHERE s.stage = 'screen' AND COALESCE(json_extract(s.assessment, '$.model_skipped'), 0) = 0
+                       ORDER BY s.sequence DESC LIMIT ?
                    ), compared AS (
                        SELECT decision, CASE WHEN json_extract(assessment, '$.shadow.policy') = ?
                                THEN json_extract(assessment, '$.shadow.decision') END AS shadow FROM screen

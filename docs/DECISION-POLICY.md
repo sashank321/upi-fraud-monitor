@@ -35,22 +35,35 @@ These scenarios informed policy development. Their labels are synthetic and sepa
 
 ## Who decides
 
-1. **Rules** look for unusual amounts, bursts and concerns about the phone or the recipient account.
-2. **The payer** is asked before an unusual payment. A warning alone is resolved by their answer. Above ₹20,000 the payment also waits before credit.
-3. **Six reviewers** run only when there is a concern: a scam report, a recipient account under 30 days old on a first payment, QR codes confirmed as swapped by two shops, or an unconfirmed new phone. The payer's answer cannot clear these.
-4. **A sender's scam report** always returns the money.
+**Fixed rules decide every payment, straight away.** The same facts always give the same answer.
 
-Laya's opinion is recorded and never decides.
+| What the rules find | What happens |
+| --- | --- |
+| Nothing unusual | Credited |
+| An unusual amount or burst | The payer sees why and is asked if someone is telling them to pay. If they confirm, it is credited. Above ₹20,000 it waits first |
+| A scam report, or a QR code two shops found pasted over theirs | Returned |
+| A new phone | Limited to ₹5,000 a day after a password check. Returned without the check |
+| A first payment above ₹200 to an account under 30 days old | Returned |
+| The sender reports a scam | Returned |
+
+**Laya's opinion is recorded and never decides.** An outage changes nothing.
+
+**Six AI reviewers give a second opinion when bank staff ask.** They are not told what the rules decided. Their answers are saved beside the case through code that cannot reach the ledger. If they disagree, the screen says so and the decision stands.
 
 ## Why it changed
 
-- **Reviewers added delay without changing outcomes.** On 69 unseen held payments without a concern, they released all 69, usually after 30 to 50 seconds including the cancellation window.
-- **Laya did not separate risky from ordinary payments.** With six simulated approvals its median settle probability was 0.68 for ordinary payments and 0.69 for risky ones. It held all 78 unfamiliar payments it screened without a rule warning, 26 of them ordinary.
-- **An AI outage stopped honest payments.** Every payment of ₹250 or more was returned when Laya was down.
-- **Large honest payments were always refused.** Fees, deposits and hospital bills are often far above the usual amount.
-- **A tricked payer leaves ordinary evidence.** Only they know whether someone is telling them to pay.
+- **The reviewers barely beat a simple rule.** On 80 unseen payments with a concern they were right 67 times. Always returning them was right 66 times. [Comparison](PIPELINE-COMPARISON.md)
+- **They made people wait** about 9 seconds, and longer when a service was slow. Rules now decide in under a second, because no AI model is called first.
+- **They did not explain better.** A fixed note was preferred to the coordinator's summary 38 to 0.
+- **Laya did not separate risky from ordinary payments.** Its median settle probability was 0.68 for ordinary payments and 0.69 for risky ones.
 
-A person under pressure may still answer that it is their own choice. The waiting period and the plain warnings are meant to help, and only a trial with real people can show whether they do.
+## What it costs
+
+On 160 unseen payments, the current rules stopped 65 of 80 risky payments and returned 14 of 80 ordinary ones. With reviewers deciding, it was 64 and 11. So three more genuine payments are returned.
+
+**New shopkeepers are the reason for the ₹200 exception.** Everyone who opens a UPI account has a new account at first. Without the exception, every new customer's payment to a new shop would be returned. It let one more risky payment through, of ₹142. A limit of ₹500 would have let three through. No test payment came from a new shop, so its benefit is not measured. A genuine first payment above ₹200 to a new account is still refused, and a real service would need a way to verify new shops.
+
+A person under pressure may still answer that it is their own choice. Only a trial with real people can show how often.
 
 ## Reproduction
 

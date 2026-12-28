@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import payer_checks
 import qr_safety
+import second_opinions
 import shop_helpers
 from laya_decisions import context_concerns, SCREENING_POLICY, incoming_burst, screening_context
 from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REPORT_SECONDS,
@@ -14,7 +15,6 @@ from payments import (CONTEXT_SCENARIOS, ORCHESTRATION_POLICY, PAYER, SAFETY_REP
 
 PAYMENT_SECONDS = 240
 RUN_LEASE_SECONDS = 150
-HELD_RELEASE_SECONDS = 20
 MODEL_SCREEN_MIN_PAISE = 25000
 SMALL_PAYMENT_WINDOW_SECONDS = 600
 COOLING_SECONDS = 60  # Stands for an hour or more in a real service.
@@ -24,18 +24,18 @@ SMALL_PAYMENT_WINDOW_PAISE = 250000
 class AutonomousStore(Store):
     autonomous = True
 
-    def __init__(self, path, *, max_pending=8, held_release_seconds=HELD_RELEASE_SECONDS, cooling_seconds=None,
+    def __init__(self, path, *, max_pending=8, cooling_seconds=COOLING_SECONDS,
                  model_screen_min_paise=MODEL_SCREEN_MIN_PAISE):
         if type(max_pending) is not int or max_pending < 1:
             raise ValueError("Payment queue capacity must be a positive integer.")
         self.max_pending = max_pending
-        self.held_release_seconds = held_release_seconds
-        self.cooling_seconds = COOLING_SECONDS if cooling_seconds is None and held_release_seconds else cooling_seconds or 0
+        self.cooling_seconds = cooling_seconds
         self.model_screen_min_paise = model_screen_min_paise
         super().__init__(path)
         with self.transaction() as db:
             qr_safety.install(db)
             shop_helpers.install(db)
+            second_opinions.install(db)
 
     def queue_status(self):
         with self.connection() as db:
@@ -102,6 +102,8 @@ class AutonomousStore(Store):
                 return existing["retry_id"], False
             now = time.time()
             self.check_debit_controls(db, payee, amount, now)
+            if json.loads(original["evidence"]).get("return_reason") == "rules":
+                raise PaymentError("Fixed rules returned this payment. The same facts would return it again.", 409)
             if safety_reasons(json.loads(original["evidence"])) or self.has_recent_safety_report(db, payee, now):
                 raise PaymentError("Payment safety review prevents a confirmed retry to this recipient.", 409)
             if db.execute("SELECT available FROM accounts WHERE id = ?", (PAYER,)).fetchone()[0] < amount:
@@ -169,7 +171,7 @@ class AutonomousStore(Store):
         reasons = safety_reasons(evidence)
         if not reasons:
             payer_checks.confirm(db, evidence, amount, now, answers, device_confirmed)
-        concerns = context_concerns(evidence)
+        concerns = context_concerns({**evidence, "amount": amount})
         if small and not reasons:
             self.check_small_payment_budget(db, amount, now)
             # Use the same evidence snapshot as the worker. A flagged small
@@ -210,15 +212,14 @@ class AutonomousStore(Store):
                             "cancelled" if reasons else "settled", now, summary)
         return transfer_id
 
-    def claim_run(self, phase=None):
+    def claim_run(self):
         with self.transaction() as db:
             now = time.time()
             row = db.execute(
                 """SELECT r.transfer_id FROM payment_runs AS r JOIN transfers AS t ON t.id = r.transfer_id
-                   WHERE r.phase IN ('screening', 'deliberating') AND (r.leased_until IS NULL OR r.leased_until <= ?)
-                     AND (? IS NULL OR r.phase = ?)
-                     AND r.release_after IS NULL AND t.status = 'held' AND t.expires_at > ?
-                   ORDER BY t.created_at, t.id LIMIT 1""", (now, phase, phase, now),
+                   WHERE r.phase = 'screening' AND (r.leased_until IS NULL OR r.leased_until <= ?)
+                     AND t.status = 'held' AND t.expires_at > ?
+                   ORDER BY t.created_at, t.id LIMIT 1""", (now, now),
             ).fetchone()
             if row is None:
                 return None
@@ -232,6 +233,8 @@ class AutonomousStore(Store):
         case = self.investigation_case(transfer_id, include_journal=True, include_turns=True)
         if case and case.get("sender_history"):
             case["bank_note"] = payer_checks.bank_note(case)
+        if case:
+            case["second_opinion"] = second_opinions.state(self, transfer_id)
         return case
 
     @staticmethod
@@ -252,75 +255,51 @@ class AutonomousStore(Store):
         return reasons
 
     def publish_turn(self, transfer_id, token, turn):
+        """Record the rules' decision and act on it. Money moves only here, on expiry, and when the sender acts.
+
+        Reviewers write through second_opinions, so nothing an AI model says can settle or return a payment.
+        """
+        if turn["stage"] != "screen" or turn["decision"] not in {"clear", "reverse"}:
+            raise ValueError("Only the rules can decide a payment.")
         with self.transaction() as db:
             now = time.time()
             row = db.execute(
-                """SELECT t.*, r.phase FROM transfers AS t JOIN payment_runs AS r ON r.transfer_id = t.id
-                   WHERE t.id = ? AND t.status = 'held' AND t.expires_at > ?
+                """SELECT t.* FROM transfers AS t JOIN payment_runs AS r ON r.transfer_id = t.id
+                   WHERE t.id = ? AND t.status = 'held' AND t.expires_at > ? AND r.phase = 'screening'
                      AND r.lease_token = ? AND r.leased_until > ?""", (transfer_id, now, token, now),
             ).fetchone()
             if not row:
                 return False
-            stage, decision = turn["stage"], turn["decision"]
-            if stage == "screen" and row["phase"] != "screening":
-                return False
-            if stage in {"review", "final"} and row["phase"] != "deliberating":
-                return False
-            evidence = json.loads(row["evidence"]) if stage in {"screen", "final"} else None
-            if evidence and decision in {"clear", "settle"}:
+            evidence = json.loads(row["evidence"])
+            decision, assessment = turn["decision"], turn.get("assessment", {})
+            if decision == "clear":
                 reasons = self.credit_safety_reasons(db, row, evidence, now)
                 if reasons:
                     decision = "reverse"
-                    turn = {**turn, "decision": decision, "summary": turn["summary"] +
-                            " Payment safety policy returned the reservation. " + " ".join(reasons),
-                            "assessment": {**turn.get("assessment", {}), "settlement_safety_reasons": reasons}}
-            release_after = None
-            if stage == "final" and decision == "settle" and self.held_release_seconds:
-                release_after = now + self.held_release_seconds
-                if release_after >= row["expires_at"]:
-                    decision = "reverse"
-                    turn = {**turn, "decision": decision, "summary": turn["summary"] +
-                            " The review finished too late for the sender cancellation window. The reservation was returned.",
-                            "assessment": {**turn.get("assessment", {}), "return_reason": "too_late"}}
-                    release_after = None
-            if decision == "reverse" and evidence and not safety_reasons(evidence):
-                default = "unavailable" if turn["agent"] == "system" else "review"
-                evidence["return_reason"] = turn.get("assessment", {}).get("return_reason", default)
-                if stage == "final":
-                    db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
+                    assessment = {**assessment, "settlement_safety_reasons": reasons}
+                    turn = {**turn, "decision": decision, "assessment": assessment, "summary": turn["summary"] +
+                            " Payment safety policy returned the reservation. " + " ".join(reasons)}
+            if decision == "reverse":
+                if not safety_reasons(evidence):
+                    evidence["return_reason"] = assessment.get("return_reason", "rules")
+                evidence["reasons"] = [turn["summary"]]
+                evidence["hold_reasons"] = assessment.get("risk_reasons", []) + assessment.get("context_concerns", [])
+            waits = decision == "clear" and assessment.get("cooling_off") and self.cooling_seconds
+            if waits:
+                evidence["cooling_off"] = True
+            db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
             self.insert_turn(db, transfer_id, turn, now)
-            if stage == "screen":
-                if "risk" in turn.get("assessment", {}):
-                    evidence["risk"] = turn["assessment"]["risk"]
-                evidence["reasons"] = [turn["summary"]] if decision == "hold" else []
-                assessment = turn.get("assessment", {})
-                evidence["hold_reasons"] = (assessment.get("risk_reasons", []) + assessment.get("context_concerns", [])
-                                            if decision == "hold" else [])
-                db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
-                if decision == "hold":
-                    db.execute(
-                        """UPDATE payment_runs SET phase = 'deliberating', considered_hold = 1,
-                               lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
-                        (transfer_id,),
-                    )
-                elif decision == "clear" and assessment.get("cooling_off") and self.cooling_seconds:
-                    # Give a pressured sender time to think. expire() credits it unless they cancel or report.
-                    evidence["cooling_off"] = True
-                    db.execute("UPDATE transfers SET evidence = ? WHERE id = ?", (json.dumps(evidence), transfer_id))
-                    self.insert_turn(db, transfer_id, {
-                        "stage": "final", "agent": "waiting-period", "model": None, "audience": "Ledger", "decision": "settle",
-                        "summary": "The sender confirmed this unusual payment. It waits before credit, and the sender can still cancel."}, now)
-                    db.execute("""UPDATE payment_runs SET phase = 'deliberating', considered_hold = 1, release_after = ?,
-                                      lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
-                               (min(now + self.cooling_seconds, row["expires_at"] - 5), transfer_id))
-                else:
-                    self.finish_run(db, row, "settled" if decision == "clear" else "cancelled", now, turn["summary"])
-            elif stage == "final":
-                if release_after is not None:
-                    db.execute("""UPDATE payment_runs SET release_after = ?, lease_token = NULL, leased_until = NULL
-                                  WHERE transfer_id = ?""", (release_after, transfer_id))
-                    return True
-                self.finish_run(db, row, "settled" if decision == "settle" else "cancelled", now, turn["summary"])
+            if waits:
+                # Give a pressured sender time to think. expire() credits it unless they cancel or report.
+                self.insert_turn(db, transfer_id, {
+                    "stage": "final", "agent": "waiting-period", "model": None, "audience": "Ledger", "decision": "settle",
+                    "summary": "The sender confirmed this unusual payment. It waits before credit, and the sender can still cancel."}, now)
+                db.execute("""UPDATE payment_runs SET phase = 'deliberating', considered_hold = 1, release_after = ?,
+                                  lease_token = NULL, leased_until = NULL WHERE transfer_id = ?""",
+                           (min(now + self.cooling_seconds, row["expires_at"] - 5), transfer_id))
+            else:
+                db.execute("UPDATE payment_runs SET considered_hold = ? WHERE transfer_id = ?", (decision == "reverse", transfer_id))
+                self.finish_run(db, row, "settled" if decision == "clear" else "cancelled", now, turn["summary"])
             return True
 
     def finish_run(self, db, row, status, now, summary):

@@ -6,16 +6,15 @@ import json
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import time
 
 from autonomous_store import AutonomousStore
 from benchmark_payments import distribution
-from hosted_agent import HostedModel
 from laya_decisions import LayaDecisionEngine, MODEL, REVISION
 from operations import ledger_status
 from orchestration import PaymentOrchestrator
 from payments import PAYER
-from specialists import SpecialistTeam
 
 
 SEED = 281126
@@ -104,9 +103,10 @@ def seed(store, example):
                         for index, minutes in enumerate(example.incoming_minutes)))
     for index, (payee, amount) in enumerate(example.recent):
         transfer, _ = store.transfer(payee, amount, f"fixture-history-{index}")
-        _, lease = store.claim_run("screening")
-        assert store.publish_turn(transfer, lease, PaymentOrchestrator.system_turn(
-            "screen", "clear", "Synthetic settled payment supplied as historical context."))
+        _, lease = store.claim_run()
+        assert store.publish_turn(transfer, lease, {
+            "agent": "system", "stage": "screen", "model": None, "audience": "Ledger", "decision": "clear",
+            "summary": "Synthetic settled payment supplied as historical context."})
         # Keep every recent payment inside ten minutes, even in high-velocity fixtures.
         interval = min(61, 540 / len(example.recent))
         occurred = now - (len(example.recent) - index) * interval
@@ -114,41 +114,23 @@ def seed(store, example):
             db.execute("UPDATE transfers SET created_at=?, resolved_at=? WHERE id=?", (occurred, occurred, transfer))
 
 
-def resolve_hold(store, workers, transfer):
-    while True:
-        store.expire()
-        current = store.dialogue(transfer)
-        if current["status"] != "held":
-            return
-        if not current["release_after"]:
-            workers.run_next("deliberating")
-        time.sleep(.25)
-
-
-def evaluate(case, engine, hosted, *, panel=False):
+def evaluate(case, engine):
     with TemporaryDirectory() as scratch:
         # Screen low-value fixtures too. Sender safety stops still take precedence.
         store = AutonomousStore(Path(scratch) / "isolated.sqlite3", model_screen_min_paise=0)
         seed(store, case)
-        workers = PaymentOrchestrator(store, hosted[0], hosted[1], engine)
+        workers = PaymentOrchestrator(store, None, SimpleNamespace(models={}), engine)
         started = time.perf_counter()
         reference, _ = store.transfer(case.payee, case.amount, case.id,
                                       safety_signals=[case.safety] if case.safety else [])
-        workers.run_next("screening")
+        workers.run_next()
+        workers.advise_next()
         screening_seconds = time.perf_counter() - started
         current = store.dialogue(reference)
         screening = next((turn for turn in current["turns"] if turn["stage"] == "screen"), None)
         if screening is None:
             raise RuntimeError(f"{case.id}: screening failed to persist after {screening_seconds:.1f}s; "
                                f"payment status {current['status']}")
-        held = screening["decision"] == "hold"
-        if held and panel:
-            resolve_hold(store, workers, reference)
-        elif held:
-            # The hold is measured before cleanup. This is excluded from automated reversal results.
-            assert current["status"] == "held"
-            assert store.receiver_receipt(reference, case.payee)["credit_status"] == "pending"
-            store.cancel_pending(reference, "benchmark-cleanup")
         current = store.dialogue(reference)
         receipt = store.receiver_receipt(reference, case.payee)
         assert current["status"] in {"settled", "cancelled", "expired"}, case.id
@@ -160,19 +142,17 @@ def evaluate(case, engine, hosted, *, panel=False):
                 "risk": case.risk, "amount_paise": case.amount, "screen": screening["decision"],
                 "safety_stop": bool(current["safety_review"] and screening["assessment"].get("model_skipped")),
                 "screen_seconds": round(screening_seconds, 4), "terminal": current["status"],
-                "cleanup": held and not panel, "resolution_seconds": round(time.perf_counter() - started, 4),
-                "shadow": screening["assessment"].get("shadow"), "reasons": screening["assessment"].get("risk_reasons", []),
-                "screen_summary": screening["summary"], "reviewers": [turn["decision"] for turn in current["turns"]
-                                                                        if turn["stage"] == "review"]}
+                "shadow": next((turn["assessment"]["shadow"] for turn in current["turns"] if turn["stage"] == "opinion"), None), "reasons": screening["assessment"].get("risk_reasons", []),
+                "screen_summary": screening["summary"]}
 
 
 def counts(rows):
-    return {"n": len(rows), "risk": sum(row["risk"] for row in rows), "held_risk": sum(
-        row["risk"] and row["screen"] == "hold" for row in rows), "held_legit": sum(
-        not row["risk"] and row["screen"] == "hold" for row in rows), "credited_risk": sum(
+    return {"n": len(rows), "risk": sum(row["risk"] for row in rows), "returned_risk": sum(
+        row["risk"] and row["screen"] == "reverse" for row in rows), "returned_legit": sum(
+        not row["risk"] and row["screen"] == "reverse" for row in rows), "credited_risk": sum(
         row["risk"] and row["terminal"] == "settled" for row in rows), "credited_legit": sum(
         not row["risk"] and row["terminal"] == "settled" for row in rows), "screen_unavailable": sum(
-        row["screen"] not in {"hold", "clear"} and not row.get("safety_stop") for row in rows),
+        row["screen"] not in {"reverse", "clear"} and not row.get("safety_stop") for row in rows),
         "safety_stops": sum(bool(row.get("safety_stop")) for row in rows),
         "screen_latency": distribution(row["screen_seconds"] for row in rows)}
 
@@ -203,13 +183,11 @@ def recover(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--panel-sample", type=int, default=2, help="Replay up to this many observed holds per cohort.")
     parser.add_argument("--resume", action="store_true", help="Continue a saved checkpoint with fresh replacement cases for the interrupted tail.")
     args = parser.parse_args()
     engine = LayaDecisionEngine.from_environment()
     assert engine.ready(), "Laya checkpoint is unavailable."
-    hosted = HostedModel.from_environment(), SpecialistTeam()
-    report = {"seed": SEED, "model": MODEL, "revision": REVISION, "screenings": [], "hosted_panel_replays": []}
+    report = {"seed": SEED, "model": MODEL, "revision": REVISION, "screenings": []}
     if args.resume:
         report = json.loads(args.output.read_text(encoding="utf-8"))
         if (report["seed"], report["model"], report["revision"]) != (SEED, MODEL, REVISION):
@@ -221,39 +199,25 @@ def main():
     write_result(args.output, report)
     rows = report["screenings"]
     recorded = {row["id"]: row for row in rows}
-    selections = {cohort: [] for cohort, _, _ in COHORTS}
     for case in cases:
         row = recorded.get(case.id)
         if row is None:
-            row = evaluate(case, engine, hosted)
+            row = evaluate(case, engine)
             rows.append(row)
             write_result(args.output, report)
             if len(rows) % 30 == 0:
                 print(f"Screened and reconciled {len(rows)}/{len(cases)}", flush=True)
-        selected = selections[case.cohort]
-        if row["screen"] == "hold" and len(selected) < args.panel_sample:
-            selected.append(case)
     report["metrics"] = counts(rows)
     report["by_cohort"] = {cohort: counts([row for row in rows if row["cohort"] == cohort]) for cohort, _, _ in COHORTS}
     report["by_difficulty"] = {label: counts([row for row in rows if row["difficulty"] == label])
                                for label in ("easy", "medium")}
     report["shadow"] = {"scored": sum(bool(row["shadow"]) for row in rows),
-                        "different": sum(bool(row["shadow"]) and row["shadow"]["decision"] != row["screen"] for row in rows),
+                        "different": sum(bool(row["shadow"]) and (row["shadow"]["decision"] == "hold") != (row["screen"] == "reverse") for row in rows),
                         "held_risk": sum(row["risk"] and row["shadow"] and row["shadow"]["decision"] == "hold" for row in rows
                                          if row["shadow"]),
                         "held_legit": sum(not row["risk"] and row["shadow"] and row["shadow"]["decision"] == "hold" for row in rows
                                           if row["shadow"])}
     write_result(args.output, report)
-    # Sequential model screening preserves the single-call Laya capacity observed in the primary benchmark.
-    # The small, stratified replays also run serially to keep provider calls bounded and reproducible.
-    replayed = {row["id"] for row in report["hosted_panel_replays"]}
-    for case in (case for group in selections.values() for case in group):
-        if case.id in replayed:
-            continue
-        row = evaluate(case, engine, hosted, panel=True)
-        report["hosted_panel_replays"].append(row)
-        write_result(args.output, report)
-        print(f"Completed hosted replay {case.id}: {row['terminal']}", flush=True)
     print(json.dumps(report["metrics"], indent=2), flush=True)
 
 

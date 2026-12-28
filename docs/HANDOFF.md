@@ -35,14 +35,13 @@ flowchart TD
     A[Sender or recipient view] --> B[Python HTTP API and session]
     B --> C[Admission, limits and safety rules]
     C --> D[Atomic SQLite ledger]
-    C --> E[Screening queue and Laya]
-    E -->|No concern| D
-    E -->|Phone or account concern| F[Coordinated specialist review]
-    F -->|Review requirements impossible| G[Return reservation]
-    F -->|Review requirements satisfied| H[Final Laya decision]
-    H -->|Release approved| I[Cancellation window]
-    H -->|Return| G
+    C --> E[Fixed rules, with Laya's opinion recorded]
+    E -->|Nothing unusual| D
+    E -->|Large and confirmed| I[Waiting period]
+    E -->|Danger sign| G[Return reservation]
     I --> D
+    K[Bank staff] -->|Ask| L[Six AI reviewers]
+    L -->|Opinion only| M[(Case notes)]
     G --> D
     D --> J[Receiver verification and bank case evidence]
     J --> K[OpenBot case playback]
@@ -61,14 +60,14 @@ flowchart TD
 
 - Sender reports can halt pending payments to a recipient without creating a transfer. Pending reservations return atomically, and reports temporarily pause further payments to that recipient.
 - Confirmed retries go through screening with an idempotent link to the original reversal. The HTTPS pilot disables confirmed retries.
-- Fixed rules decide first, and the payer is asked about unusual payments. Only a concern about the phone or recipient account goes to the reviewers ([policy](DECISION-POLICY.md), [evidence](PIPELINE-COMPARISON.md)).
+- Fixed rules decide every payment, and the payer is asked about unusual ones. Six AI reviewers give a second opinion when bank staff ask, through [second_opinions.py](../second_opinions.py), which cannot reach the ledger ([policy](DECISION-POLICY.md), [evidence](PIPELINE-COMPARISON.md)).
 - Small payments use activity checks before the direct admission path. Screening incorporates sender activity, repeated payments, recipient concentration and relevant historical context.
 - Bank case evidence includes corresponding half-hour traffic over the previous seven days when a recipient burst is detected. This context supports investigation into legitimate merchant activity.
 - The pinned Laya model is `convaiinnovations/laya` at revision `e333cb7c823cd1787276228260f56d02fbf5180b`. Its learned parameters and screening thresholds remain unchanged. Improvements concern evidence and the surrounding decision policy.
 
 ## Last recorded validation
 
-The 26 December 2026 run reported **155 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
+The 28 December 2026 run reported **149 passing Python regression tests** and successful Chrome smoke tests for mobile, desktop and bank interfaces. These checks used isolated simulated ledgers.
 
 | Synthetic screening evaluation | Previous policy | `activity-v2` |
 | --- | ---: | ---: |
@@ -78,7 +77,7 @@ The 26 December 2026 run reported **155 passing Python regression tests** and su
 | Ordinary payments held (300 total) | 18 | 18 |
 | Ordinary payments credited | 282 | 282 |
 
-The paired replay reused archived Laya scores. A separate stress replay that always supplied a 99% clear recommendation reduced risk-labelled credits from 66 to 6. These cases measure screening behavior. Held payments still require final review, and the synthetic labels cannot establish detection accuracy on genuine UPI traffic.
+The paired replay reused archived Laya scores. A separate stress replay that always supplied a 99% clear recommendation reduced risk-labelled credits from 66 to 6. These cases measure screening behavior. The synthetic labels cannot establish detection accuracy on genuine UPI traffic.
 
 The archived 540-case score file and paired baseline outputs are available in the original local project's ignored data directory. The names and exact replay commands are recorded in [DECISION-POLICY.md](DECISION-POLICY.md). The stress generator and its runner are tracked in Git and can run without the archived dataset. Provider credentials, private databases, model caches and local benchmark outputs are excluded from version control.
 
@@ -86,7 +85,7 @@ The archived 540-case score file and paired baseline outputs are available in th
 
 1. Follow the [real-world readiness list](REAL-WORLD-READINESS.md). Pilot the QR check first.
 2. Evaluate the complete screening-to-settlement pipeline using independently labelled, time-separated cases, including real merchant traffic patterns. Measure missed fraud, unnecessary holds, latency and reviewer cost.
-3. Test the larger review workload under concurrent traffic and provider outages. The paired replay produced 63 additional holds, so review capacity matters.
+3. Find a safe way to verify new shops, because first payments above ₹200 to a new account are returned.
 4. Improve independent evidence for ambiguous holds, including trusted merchant, device and bank context if an authorized partner can provide it. Model agreement alone cannot establish payment intent.
 5. Before any real payment deployment, complete a partner integration and production validation. The current ledger, cancellation windows and safety reports operate inside the simulator.
 

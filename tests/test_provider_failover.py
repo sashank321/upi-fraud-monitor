@@ -33,7 +33,7 @@ class ProviderFailoverTest(unittest.TestCase):
                                          SimpleNamespace(models={"verification-coach": self.primary}))
         failure = HTTPError("https://example.test", 429, "limited", {}, None)
         with patch.object(worker, "request_assessment", side_effect=[failure, {"decision": "uncertain"}]) as request:
-            result = worker.assess("verification-coach", "review", {}, [], "Review", time.monotonic() + 30)
+            result = worker.review({}, [], time.monotonic() + 30, "verification-coach")
         self.assertEqual(result["decision"], "uncertain")
         self.assertEqual(request.call_args_list[1].args[0], self.backup)
         self.assertEqual(worker.pool.snapshot()["events"][0]["current"]["provider"], "nvidia")

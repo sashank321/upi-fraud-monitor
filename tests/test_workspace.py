@@ -216,11 +216,8 @@ class WorkspaceTest(unittest.TestCase):
         confirmation = {"payee": "canteen", "amount": amount, "confirmed": True}
         self.assertEqual(self.request(path, confirmation, sender)[0], 409)
         _, token = store.claim_run()
-        store.publish_turn(original, token, {"stage": "screen", "agent": "laya", "model": LAYA_MODEL,
-                                            "audience": "Ledger", "decision": "hold", "summary": "Unusual amount."})
-        _, token = store.claim_run("deliberating")
-        store.publish_turn(original, token, {"stage": "final", "agent": "laya", "model": LAYA_MODEL,
-                                            "audience": "Ledger", "decision": "reverse", "summary": "Insufficient evidence."})
+        store.publish_turn(original, token, {"stage": "screen", "agent": "laya", "model": LAYA_MODEL, "audience": "Ledger", "decision": "reverse",
+                                            "summary": "The sender did not confirm.", "assessment": {"return_reason": "unconfirmed"}})
         self.assertEqual(self.request(path, confirmation)[0], 401)
         self.assertEqual(self.request(path, confirmation, receiver)[0], 403)
         self.assertEqual(self.request(path, confirmation, bank)[0], 403)
@@ -240,7 +237,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(responses[1][1], {"id": retry, "status": "screening"})
         self.assertEqual(self.request("/api/receiver", cookie=receiver)[1]["account"]["available"], 0)
         self.assertEqual(self.request("/api/sender", cookie=sender)[1]["account"]["reserved"], amount)
-        claimed, token = store.claim_run("screening")
+        claimed, token = store.claim_run()
         self.assertEqual(claimed, retry)
         self.assertTrue(store.publish_turn(retry, token, {"stage": "screen", "agent": "laya", "model": LAYA_MODEL,
                                                          "audience": "Ledger", "decision": "clear", "summary": "Test clear."}))
@@ -309,20 +306,40 @@ class WorkspaceTest(unittest.TestCase):
         state = self.request("/api/bank", cookie=bank)[1]
         self.assertEqual(state["transfers"][0]["status"], "held")
 
+    def test_only_bank_staff_can_ask_for_a_second_opinion(self):
+        store = AutonomousStore(self.signins.with_name("opinion.sqlite3"))
+        worker = PaymentOrchestrator(store, None, self.specialists, None)
+        self.server = self.start_server(partial(Handler, store=store, auth=DemoAuth(store, self.signins), model=None, public_url=None, openbot_url=None, orchestrator=worker))
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+        sender, receiver, bank = (self.login(name) for name in ("sender", "canteen", "bank"))
+        payment, _ = store.transfer("canteen", 45000, "case", scenario="reported_account")
+        path = f"/api/bank/case/{payment}/second-opinion"
+        self.assertEqual(self.request(path, {}, bank)[0], 409)  # The rules have not finished.
+        worker.run_next()
+        self.assertEqual([self.request(path, {}, cookie)[0] for cookie in ("", sender, receiver)], [401, 403, 403])
+        self.assertIsNone(self.request(f"/api/bank/case/{payment}", cookie=bank)[1]["second_opinion"])
+        self.assertEqual([self.request(path, {}, bank)[0] for _ in range(3)], [202] * 3)
+        case = self.request(f"/api/bank/case/{payment}", cookie=bank)[1]
+        self.assertEqual((case["status"], case["second_opinion"]["status"], case["second_opinion"]["requested_by"]), ("cancelled", "waiting", "bank"))
+        for wrong in ("/api/bank/case/" + "0" * 32 + "/second-opinion", "/api/bank/case/x/second-opinion"):
+            self.assertEqual(self.request(wrong, {}, bank)[0], 404)
+        for name, cookie in (("sender", sender), ("receiver", receiver)):
+            self.assertNotIn("second_opinion", json.dumps(self.request("/api/" + name, cookie=cookie)[1]))
+
     def test_openbot_streams_persisted_autonomous_agent_messages(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         store = AutonomousStore(Path(directory.name) / "agent-case.sqlite3")
         case_id, _ = store.transfer("canteen", 4500000, "autonomous-case")
         _, token = store.claim_run()
-        store.publish_turn(case_id, token, {"stage": "screen", "agent": "laya", "model": "nvidia/old-hosted-model",
-                                          "audience": "Signal Analyst", "decision": "hold", "summary": "Amount needs review."})
-        _, token = store.claim_run("deliberating")
-        store.publish_turn(case_id, token, {"stage": "review", "agent": "coordinator", "model": "nvidia/coordinator-model",
-                                          "audience": "Signal Analyst", "decision": "uncertain", "summary": "Check the amount history."})
-        store.publish_turn(case_id, token, {"stage": "final", "agent": "laya", "model": LAYA_MODEL,
-                                          "audience": "Ledger", "decision": "reverse", "summary": "Payment intent remains uncertain.",
-                                          "assessment": {"checkpoint_revision": LAYA_REVISION}})
+        # A case saved by an earlier version, when reviewers took part in the decision.
+        with store.transaction() as db:
+            for turn in ({"stage": "screen", "agent": "laya", "model": "nvidia/old-hosted-model", "audience": "Signal Analyst", "decision": "hold", "summary": "Amount needs review."},
+                         {"stage": "review", "agent": "coordinator", "model": "nvidia/coordinator-model", "audience": "Signal Analyst", "decision": "uncertain", "summary": "Check the amount history."},
+                         {"stage": "final", "agent": "laya", "model": LAYA_MODEL, "audience": "Ledger", "decision": "reverse", "summary": "Payment intent remains uncertain.",
+                          "assessment": {"checkpoint_revision": LAYA_REVISION}}):
+                store.insert_turn(db, case_id, turn, 1.0)
+            store.finish_run(db, db.execute("SELECT * FROM transfers WHERE id = ?", (case_id,)).fetchone(), "cancelled", 1.0, "Returned.")
         handler = partial(OpenBotHandler, store=store, investigator=None, token="demo-bearer",
                           bank_url=self.origin + "/bank", specialists=None)
         server = self.start_server(handler)

@@ -1,49 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 import { role, parameters, displayMoney, timestamp, activityTime, paymentStatus, isPendingPayment, isPreviousDecision, api, useFeed, Card, Intro, Notice, Badge, Transfers } from "./common.jsx";
 
-function AgentFlow({ payment, turns = [], agents = [], onReview, showStages = true }) {
-  if (payment?.policy_version === "sender-confirmed-retry-v1") return <p>Historical retry credited after sender confirmation.</p>;
-  if (payment && !payment.phase) return <p>This is a historical payment from before agent orchestration.</p>;
-  const live = ["screening", "held"].includes(payment?.status);
+const OPINION = { settle: "Would release", reverse: "Would return", uncertain: "Not sure", unavailable: "No answer" };
+
+/* Fixed rules decide. Bank staff can ask six AI reviewers what they think, and nothing here can change the payment. */
+function SecondOpinion({ detail, agents, onReview }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const reviewers = agents.filter((agent) => agent.id !== "laya");
-  const reviews = new Map(turns.filter((turn) => turn.stage === "review").map((turn) => [turn.agent, turn]));
-  const nextGroup = reviewers.find((agent) => !reviews.has(agent.id))?.review_group;
-  const panelComplete = reviewers.length > 0 && reviewers.every((agent) => reviews.has(agent.id));
-  const screening = turns.find((turn) => turn.stage === "screen");
-  const final = turns.findLast((turn) => turn.stage === "final");
-  const skipped = screening?.assessment?.model_skipped;
-  const returned = screening?.decision === "reverse" || final?.agent === "system";
-  const waitingForDecision = payment?.status === "held" && panelComplete && !final;
-  const cleared = screening?.decision === "clear";
-  return <>{showStages && <ol className="automation-flow" aria-label="Payment and agent flow">
-    {[
-      [skipped ? "Admission checks" : screening && isPreviousDecision(screening) ? "Hosted agent screens" : "Laya screens",
-        skipped ? "No model call" : "Sender and recipient history", payment?.status === "screening" ? "active" : screening ? "done" : ""],
-      ["Agent review", !live && !reviews.size ? "Skipped" : reviewers.length ? `${reviews.size} of ${reviewers.length} assessments` : "Only when there is a concern",
-        !live && !reviews.size ? "skipped" : panelComplete || final ? "done" : payment?.status === "held" && !waitingForDecision ? "active" : ""],
-      [payment?.cancelled_by ? "Sender cancelled" : "Final decision", payment?.cancelled_by ? "Sender stopped the payment" :
-        returned ? "Policy returned the funds" : cleared ? "Payment cleared" : final && isPreviousDecision(final) ? "Hosted agent weighs the evidence" : "Rules and the panel decide",
-        waitingForDecision ? "active" : final || cleared || returned ? "done" : ""],
-      ["Ledger", payment?.release_after ? "Cancellation window open" : payment?.status === "settled" ? "Receiver credited" :
-        payment && !live ? "Reservation returned" : "Waiting to post the outcome",
-        payment?.release_after ? "active" : payment && !live ? "done" : ""],
-    ].map(([name, detail, state], index) => <li className={state} key={name}>
-      <span className="automation-dot" aria-hidden="true">{state === "done" ? "✓" : index + 1}</span><strong>{name}</strong><small>{detail}</small>
-    </li>)}
-  </ol>}
-  {payment?.considered_hold && reviewers.length > 0 && <ol className="review-flow" aria-label="Reviewer handoffs">
-    {reviewers.map((agent, index) => {
+  const reviews = new Map(detail.turns.filter((turn) => turn.stage === "review").map((turn) => [turn.agent, turn]));
+  const opinion = detail.second_opinion;
+  const waiting = opinion?.status === "waiting";
+  const older = reviews.size > 0 && !opinion;
+  const summary = reviews.get("coordinator");
+  const decided = !isPendingPayment(detail);
+  const differs = decided && ((summary?.decision === "settle" && detail.status !== "settled") || (summary?.decision === "reverse" && detail.status === "settled"));
+  if (!detail.phase || detail.status === "screening" || !reviewers.length) return null;
+  async function ask() {
+    setBusy(true);
+    setError("");
+    try { await api(`/api/bank/case/${detail.id}/second-opinion`, {}); } catch (problem) { setError(problem.message); } finally { setBusy(false); }
+  }
+  return <section className="review-team"><h3>{older ? "Reviewers who decided this older payment" : "AI second opinion"}</h3>
+    {!older && !waiting && !reviews.size && <p>Fixed rules decided this payment. Six AI reviewers can say what they think. It takes about 10 to 30 seconds, and it cannot change the decision or move money.</p>}
+    {summary && ["settle", "reverse", "uncertain"].includes(summary.decision) && <div className={`opinion-summary ${differs ? "opinion-differs" : ""}`}><strong>{OPINION[summary.decision]}{differs ? ". This differs from the rules, and the rules’ decision stands." : ""}</strong><p>{summary.summary}</p></div>}
+    {(waiting || reviews.size > 0) && <ol className="review-flow" aria-label="Reviewers">{reviewers.map((agent) => {
       const turn = reviews.get(agent.id);
-      const next = !turn && live && !final &&
-        (nextGroup === undefined ? index === reviews.size : agent.review_group === nextGroup);
-      const label = <><span className="review-dot" aria-hidden="true" /><span><strong>{agent.name}</strong>
-          <small>{turn?.decision === "settle" ? "Release" : turn?.decision === "reverse" ? "Return funds" :
-            turn?.decision === "uncertain" ? "Uncertain" : turn?.decision === "unavailable" ? "Unavailable" : next ? "Reviewing" : live ? "Waiting" : "Skipped"}</small></span></>;
-      return <li key={agent.id} className={turn ? `review-${turn.decision}` : next ? "review-active" : ""}>
-        {turn && onReview ? <button type="button" onClick={() => onReview(turn.sequence)} aria-label={`Read ${agent.name} assessment`}>{label}</button> :
-          <div>{label}</div>}</li>;
-    })}
-  </ol>}</>;
+      const label = <><span className="review-dot" aria-hidden="true" /><span><strong>{agent.name}</strong><small>{turn ? OPINION[turn.decision] : waiting ? "Thinking…" : "Skipped"}</small></span></>;
+      return <li key={agent.id} className={turn ? `review-${turn.decision}` : waiting ? "review-active" : ""}>
+        {turn ? <button type="button" onClick={() => onReview(turn.sequence)} aria-label={`Read ${agent.name} assessment`}>{label}</button> : <div>{label}</div>}</li>;
+    })}</ol>}
+    {waiting && <p role="status">The reviewers are reading the evidence. You can leave this page.</p>}
+    {opinion?.status === "incomplete" && <Notice error>Some reviewers did not answer. Ask again to complete the opinion.</Notice>}
+    {!older && (!opinion || opinion.status === "incomplete") && <button type="button" className="primary" disabled={busy} onClick={ask}>{opinion ? "Ask the missing reviewers again" : "Ask six AI reviewers"}</button>}
+    <Notice error>{error}</Notice></section>;
 }
 
 function openBotLink(base, agent = "fraud-investigator") {
@@ -119,15 +109,13 @@ function SenderCheck({ check }) {
 function CaseEvidence({ detail }) {
   if (!detail) return null;
   const screen = detail.turns.find((turn) => turn.stage === "screen");
-  const reviewTurns = detail.turns.filter((turn) => turn.stage === "review");
-  const agree = reviewTurns.filter((turn) => turn.decision === "settle").length;
   const last = detail.turns.findLast((turn) => turn.stage === "final");
   const traffic = detail.recipient_activity;
   const priorWindows = traffic?.same_half_hour_previous_7_days;
   const reasons = [...(screen?.assessment?.risk_reasons || []), ...(screen?.assessment?.context_concerns || [])];
   return <div className="case-evidence">
     {detail.bank_note && <div className="decision-summary bank-note"><strong>In short</strong>{detail.bank_note.split(/(?=Looks normal:)/).map((line) => <p key={line}>{line.trim()}</p>)}</div>}
-    <ScreeningRisk risk={screen?.assessment?.risk} />
+    <ScreeningRisk risk={detail.risk} />
     <ContextEvidence context={detail.context} />
     <SenderCheck check={detail.sender_check} />
     {priorWindows && <div className="decision-summary">
@@ -136,12 +124,11 @@ function CaseEvidence({ detail }) {
       <p>Previous seven days, starting yesterday — {priorWindows.join(" · ")}</p>
       <small>Each count covers the same 30 minutes. Zero means no activity was recorded. A recurring rush alone cannot verify this payment.</small>
     </div>}
-    {reasons.length > 0 && <div className="decision-reasons"><strong>{screen.decision === "hold" ? "Why it was held" : "Why it stopped"}</strong>
+    {reasons.length > 0 && <div className="decision-reasons"><strong>{screen.decision === "hold" ? "Why it was held" : screen.decision === "clear" ? "What was unusual" : "Why it was returned"}</strong>
       <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></div>}
     {(screen || last) && <div className="decision-summary">
-      <strong>{last ? "Recorded decision" : "Screening result"}</strong>
-      <p>{(last || screen).summary}</p>
-      {reviewTurns.length > 0 && <small>{agree} of {reviewTurns.length} recorded assessments support release. Release needs all six assessments, the coordinator’s support and fewer than two specialist objections. Laya’s choice is advice only.</small>}
+      <strong>{screen?.decision === "hold" ? "Decision by an earlier version" : "Decision by fixed rules"}</strong>
+      <p>{(last?.agent === "waiting-period" ? screen : last || screen).summary}</p>
     </div>}
     {detail.journal?.length > 0 && <details className="posting-details"><summary>Ledger postings · {detail.journal.length}</summary>
       <ol>{detail.journal.map((entry, index) => <li key={index}><span>{entry.party} · {entry.bucket}</span>
@@ -168,8 +155,8 @@ function PaymentJourney({ payment, detail }) {
   const stages = [
     ["₹", "Funds reserved", reserved ? "Set aside in the sender’s account." : detail ? "No reservation was recorded." : "Checking the reservation.",
       reserved ? "done" : "idle", current.created_at],
-    ["◎", "Payment screened", screen?.decision === "hold" ? "Flagged for review." : screen?.decision === "clear" ? "Cleared to post." :
-      screen?.decision === "reverse" ? "Screening returned the reservation." : screen ? "Screening could not make a decision." :
+    ["◎", "Rules checked it", screen?.decision === "hold" ? "Flagged for review." : screen?.decision === "clear" ? "Fixed rules cleared it." :
+      screen?.decision === "reverse" ? "Fixed rules returned it." : screen ? "Screening could not make a decision." :
         pending ? "Checking the payment." : "Screening record unavailable.",
       screen ? "done" : pending ? "active" : "idle", screen?.created_at],
     [posted ? "✓" : pending ? "…" : "↶", posted ? "Credit posted" : pending ? "Awaiting outcome" : "Funds returned",
@@ -210,7 +197,7 @@ function Conversation({ payment, detail, agents, openbot, focusedTurn, onReview 
   }, [focusedTurn]);
   const actor = (turn) => isPreviousDecision(turn) ? "Previous decision agent" :
     agents.find((agent) => agent.id === turn.agent)?.name ||
-      ({ system: "Ledger protection", "waiting-period": "Waiting period", sender: turn.decision === "reverse" ? "Sender cancellation" : "Sender confirmation" })[turn.agent] || "Recorded agent";
+      ({ system: "Ledger protection", rules: "Fixed rules", "waiting-period": "Waiting period", sender: turn.decision === "reverse" ? "Sender cancellation" : "Sender confirmation" })[turn.agent] || "Recorded agent";
   const previousFinal = detail?.turns.some((turn) => turn.stage === "final" && isPreviousDecision(turn));
   const prompt = `Watch ${payment.id}`;
   return <Card className="conversation-card">
@@ -221,13 +208,10 @@ function Conversation({ payment, detail, agents, openbot, focusedTurn, onReview 
     <CaseEvidence detail={detail} />
     {payment.safety_review?.length > 0 && <div className="inline-notice notice-error"><strong>Sender safety review</strong>
       <ul>{payment.safety_review.map((reason) => <li key={reason}>{reason}</li>)}</ul></div>}
-    {payment.release_after && <Notice>Review supports release. The payment can post at {timestamp(payment.release_after)} if it stays pending.</Notice>}
+    {payment.release_after && <Notice>The sender confirmed this unusual payment. It can post at {timestamp(payment.release_after)} if it stays pending.</Notice>}
     {payment.retry_of && <p className="inline-notice">Sender-confirmed retry. <a href={"/bank?case=" + payment.retry_of}>View original reversal</a></p>}
     {payment.retry_id && <p className="inline-notice">The sender retried this payment. <a href={"/bank?case=" + payment.retry_id}>View retry status</a></p>}
-    {(detail || payment).considered_hold && <section className="review-team"><h3>Review team</h3>
-      <p>Open an assessment to see what the reviewer found and which model supplied it.</p>
-      <AgentFlow payment={detail || payment} turns={detail?.turns} agents={agents} onReview={onReview} showStages={false} />
-    </section>}
+    {detail && <SecondOpinion key={detail.id} detail={detail} agents={agents} onReview={onReview} />}
     {openbot && <div className="openbot-actions">
       <a className="quiet link-button" target="_blank" rel="noopener" href={openBotLink(openbot)}>Watch in OpenBot ↗</a>
       <button className="quiet" onClick={async () => {
@@ -236,15 +220,15 @@ function Conversation({ payment, detail, agents, openbot, focusedTurn, onReview 
       }}>{copied ? "Copied" : "Copy watch prompt"}</button>
       <input id="watch-prompt" aria-label="OpenBot watch prompt" readOnly value={prompt} onFocus={(event) => event.target.select()} />
     </div>}
-    {detail?.turns.length > 0 && <h3 className="thread-title">Agent messages</h3>}
-    <ol ref={thread} className="agent-thread" aria-label="Agent messages" tabIndex={detail?.turns.length ? 0 : undefined} onScroll={(event) => {
+    {detail?.turns.length > 0 && <h3 className="thread-title">Case messages</h3>}
+    <ol ref={thread} className="agent-thread" aria-label="Case messages" tabIndex={detail?.turns.length ? 0 : undefined} onScroll={(event) => {
       const box = event.currentTarget;
       follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
     }}>{detail?.turns.map((turn) => <li key={turn.sequence} id={"agent-turn-" + turn.sequence} tabIndex={-1}
       className={focusedTurn === turn.sequence ? "thread-selected" : undefined}>
       <span className="thread-avatar" aria-hidden="true">{actor(turn).slice(0, 1)}</span><div>
         <div className="thread-meta"><strong>{actor(turn)} → {previousFinal && turn.audience === "Laya" ? "Previous decision agent" : turn.audience}</strong><small>{timestamp(turn.created_at)}</small></div>
-        {turn.model && <code>{turn.model}</code>}<p><strong className="turn-decision">{turn.stage === "review" ? "Advisory · " : ""}{turn.decision}</strong> · {turn.summary}</p>
+        {turn.model && <code>{turn.model}</code>}<p><strong className="turn-decision">{["review", "opinion"].includes(turn.stage) ? `Opinion · ${OPINION[turn.decision] || turn.decision}` : turn.decision}</strong> · {turn.summary}</p>
         {turn.assessment?.checkpoint_revision && <small className="fallback-label">
           Checkpoint <code title={turn.assessment.checkpoint_revision}>{turn.assessment.checkpoint_revision.slice(0, 12)}</code> · Model choices
           {Object.entries(turn.assessment.probabilities || {}).map(([choice, probability]) =>
@@ -362,7 +346,7 @@ export function Bank() {
       <span>{latestSwitch.previous ? `${latestSwitch.previous.model} (${latestSwitch.previous.credential})` : "Previous model"} → {latestSwitch.current ? `${latestSwitch.current.model} (${latestSwitch.current.credential})` : "No available credential"}</span>
       <small>{latestSwitch.reason} · {timestamp(latestSwitch.at)}</small>
     </div>}
-    <dl className="bank-overview" aria-label="Recent payment counts">{[["Screening", "screening"], ["Under review", "held"], ["Credited", "settled"], ["Returned", "cancelled"]]
+    <dl className="bank-overview" aria-label="Recent payment counts">{[["Screening", "screening"], ["Waiting", "held"], ["Credited", "settled"], ["Returned", "cancelled"]]
       .map(([label, value]) => <div key={value}><dt>{label}</dt><dd>{data ? transfers.filter((item) => item.status === value ||
         (value === "cancelled" && item.status === "expired")).length : "—"}</dd></div>)}</dl>
     <div className="case-workbench">
@@ -381,10 +365,10 @@ export function Bank() {
       <SenderBalance account={data?.accounts.find((account) => account.id === "demo-payer")} reset={data?.sender_balance_reset} /></div>
     {data?.sender_controls?.last_change && <Notice>Sender Stop Switch {data.sender_controls.paused ? "on" : "off"}. Last changed at {timestamp(data.sender_controls.last_change.created_at)}.</Notice>}
     <details className="panel timeline agent-roster"><summary>Agents and models</summary>
-      <p className="roster-intro">Model assignments are loaded from the running monitor. Laya makes local decisions. Hosted reviewers provide evidence-based recommendations.</p>
+      <p className="roster-intro">Model assignments are loaded from the running monitor. Fixed rules decide every payment. Laya’s opinion is recorded, and the hosted reviewers answer when you ask for a second opinion.</p>
       <ol className="roster">{data?.agents?.map((agent) => <li key={agent.id}>
         <div className="roster-heading"><strong>{agent.name}</strong>
-          <span>{agent.id === "laya" ? "Local decision engine" : agent.provider ? `${agent.provider} reviewer` : "Hosted reviewer"}</span></div>
+          <span>{agent.id === "laya" ? "Local opinion" : agent.provider ? `${agent.provider} reviewer` : "Hosted reviewer"}</span></div>
         <code>{agent.model || "Awaiting configuration"}</code>
         {providerStatus[agent.id] && <small>Credential · {providerStatus[agent.id].credential} · {providerStatus[agent.id].status}</small>}
         {agent.role && <p>{agent.role}</p>}

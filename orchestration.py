@@ -1,4 +1,4 @@
-"""Local Laya decisions and an evidence-sharing panel for the simulated ledger."""
+"""Fixed rules decide each payment. Laya adds a recorded opinion, and six AI reviewers give a second opinion when bank staff ask."""
 
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 
 from hosted_agent import HostedModel, function_tool, unique_object
 from laya_decisions import SCREENING_POLICY, context_concerns, recorded_warnings, screening_context
+import second_opinions
 from specialists import LIGHTNING, PROVIDER_URLS, SPECIALISTS
 
 
@@ -24,10 +25,9 @@ SPECIALIST_GROUP = ("signal-analyst", "ledger-reviewer", "verification-coach")
 # The IDs are kept for stored cases, credentials and OpenBot. SPECIALISTS holds the current names.
 REVIEW_GROUPS = (SPECIALIST_GROUP, ("case-brief", "policy-explainer"), (COORDINATOR,))
 REVIEW_ORDER = tuple(agent for group in REVIEW_GROUPS for agent in group)
-SPECIALIST_OBJECTIONS = 2
-# The panel was tested on payments up to this amount. Above it, a rule warning is final.
-CLEARABLE_WARNING_PAISE = 2_000_000
-SCREEN_SECONDS = 5
+# A confirmed unusual payment above this amount waits before credit.
+WAIT_ABOVE_PAISE = 2_000_000
+LAYA_SECONDS = 12
 REVIEW_GROUP_BY_AGENT = {agent: index for index, group in enumerate(REVIEW_GROUPS) for agent in group}
 ALL_FACTS = ("payment_history", "sender_activity", "recipient_activity", "recipient_account", "device",
              "sender_reported_safety_concerns", "screening_risk_reasons")
@@ -56,11 +56,12 @@ REVIEW_ASSIGNMENTS = {
         "splitting money into parts. Name the facts that fit and any that do not. Then give an honest verdict: choose settle if no pattern "
         "fits, and reverse if at least two independent facts fit one."),
     COORDINATOR: (
-        "You make the panel's decision from the specialists' findings and the two opposing arguments. Three areas exist: payment behaviour, "
+        "You sum up the reviewers' opinion for bank staff from the specialists' findings and the two opposing arguments. Three areas exist: payment behaviour, "
         "recipient account and device. An area counts as a danger area only if its own specialist chose reverse. Do not add areas yourself. "
         "If only payment behaviour is a danger area, an unusual amount has a clean account and a recognised device behind it, so choose settle unless the fraud "
         "advocate names a fact outside payment behaviour. If the recipient account or the device is a danger area, choose reverse unless the ordinary "
-        "advocate names a recorded fact that directly answers it. Name the danger areas in your summary."),
+        "advocate names a recorded fact that directly answers it. Write the summary in everyday words for a busy bank worker. Name the facts and their numbers. "
+        "Do not mention areas, specialists, advocates or this process."),
 }
 TOOL = "submit_payment_assessment"
 REVIEW_DECISIONS = ("settle", "reverse", "uncertain")
@@ -207,7 +208,7 @@ class PaymentOrchestrator:
             raise ValueError("Invalid NVIDIA standby key configuration.")
         self.pool = ReviewProviderPool(self.providers, [key.strip() for key in standby])
         self.decision_engine = decision_engine
-        self.final_decision_slot = Lock()
+        self.unread = deque(maxlen=100)  # Lost on a restart, which costs only an opinion.
 
     @staticmethod
     def agent_name(agent):
@@ -216,7 +217,7 @@ class PaymentOrchestrator:
     def agents(self):
         status = {entry["agent"]: entry for entry in self.pool.snapshot()["agents"]}
         return [{"id": LAYA, "name": "Laya", "model": self.decision_engine.model if self.decision_engine else None,
-                 "role": "Local typed decision engine: screening and final settlement or reversal",
+                 "role": "Local model. Its opinion on each payment is recorded and never decides.",
                  "source": "https://github.com/NandhaKishorM/laya"}] + [
             {"id": agent, "name": self.agent_name(agent),
              "model": status.get(agent, {}).get("model"),
@@ -227,159 +228,77 @@ class PaymentOrchestrator:
             for agent in REVIEW_ORDER for provider in [self.providers.get(agent)]
         ]
 
-    def run_next(self, phase):
-        job = self.store.claim_run(phase)
+    def run_next(self):
+        job = self.store.claim_run()
         if job:
             self.run(*job)
         return bool(job)
 
-    def early_return(self, turns):
-        """Only short-circuit a return. Every release still requires a complete panel and Laya."""
-        votes = {t["agent"]: t["decision"] for t in turns
-                 if t["stage"] == "review" and t["agent"] in REVIEW_ORDER}
-        remaining = [agent for agent in REVIEW_ORDER if agent not in votes]
-        objections = [votes.get(agent) for agent in SPECIALIST_GROUP].count("reverse")
-        if "unavailable" in votes.values():
-            reason = "A required assessment was unavailable."
-        elif objections >= SPECIALIST_OBJECTIONS:
-            reason = f"{objections} of {len(SPECIALIST_GROUP)} specialists found separate danger signs."
-        else:
-            return None
-        result = self.system_turn("final", "reverse", reason + " The reservation was returned.")
-        result["assessment"] = {"return_reason": "unavailable" if "unavailable" in votes.values() else "insufficient_support",
-                                "skipped_reviewers": remaining, "objections": objections}
-        return result
-
-    @staticmethod
-    def screen(case, turn):
-        """Rules and the payer's own answer decide. Laya's choice is recorded as advice.
-
-        In 149 unseen held payments, reviewers released all 69 without a concern, so those no longer wait for them.
-        """
-        warnings, concerns = screening_context(case)[2], context_concerns(case)
-        assessment = {"screening_policy": SCREENING_POLICY, **turn.get("assessment", {}), "risk_reasons": warnings, "context_concerns": concerns}
-        confirmed = (case.get("sender_check") or {}).get("own_choice")
-        summary = turn["summary"]
-        if case.get("safety_review"):
-            decision = "hold"
-        elif concerns or (warnings and not confirmed):
-            decision = "hold"
-        else:
-            decision = "clear"
-            if warnings:
-                assessment["cooling_off"] = case["amount"] > CLEARABLE_WARNING_PAISE
-                summary += " The sender saw why this payment is unusual and confirmed it was their own choice."
-            elif turn["decision"] == "hold":
-                summary += " No recorded fact supports holding this payment, so it was cleared."
-        return {**turn, "decision": decision, "summary": summary, "assessment": assessment,
-                "audience": PaymentOrchestrator.audience(LAYA, "screen", decision)}
-
-    @staticmethod
-    def release_block(case, turns):
-        """Return why a held payment must be returned, or None when it may be released."""
-        votes = {t["agent"]: t["decision"] for t in turns if t["stage"] == "review"}
-        if any(votes.get(agent) in {None, "unavailable"} for agent in REVIEW_ORDER):
-            return "A required assessment was unavailable."
-        objections = [votes[agent] for agent in SPECIALIST_GROUP].count("reverse")
-        if objections >= SPECIALIST_OBJECTIONS:
-            return f"{objections} of {len(SPECIALIST_GROUP)} specialists found separate danger signs."
-        if votes[COORDINATOR] != "settle":
-            return "The Investigation Coordinator did not support release."
-        if case.get("safety_review"):
-            return "The sender reported a safety concern."
-        # The panel may clear a rule warning on a payment of the size it was tested on. See docs/PIPELINE-COMPARISON.md.
-        warnings = recorded_warnings(case, turns)
-        if warnings and case["amount"] > CLEARABLE_WARNING_PAISE:
-            return "Reviewers cannot clear a warning above ₹20,000: " + "; ".join(warnings) + "."
-        return None
-
     def run(self, transfer_id, token):
+        """Decide at once. No AI model is called here, so an outage or a slow answer cannot delay anyone."""
         case = self.store.dialogue(transfer_id)
-        if not case or case["status"] not in ("screening", "held") or case["release_after"]:
-            return
-        remaining = case["expires_at"] - time.time()
-        if remaining <= 0:
-            return
-        deadline = time.monotonic() + min(120, remaining)
-        turns = case["turns"]
-        if case["phase"] == "screening":
-            turn = self.assess(LAYA, "screen", case, turns, None, deadline)
-            self.store.publish_turn(transfer_id, token, turn)
-            return
-        completed = {turn["agent"] for turn in turns if turn["stage"] == "review"}
-        # A previous worker may have saved a decisive vote before losing its lease.
-        stop = self.early_return(turns)
+        if case and case["status"] == "screening" and self.store.publish_turn(transfer_id, token, self.screen(case)) and self.decision_engine:
+            self.unread.append((transfer_id, case))
+
+    @staticmethod
+    def screen(case):
+        """Fixed rules and the payer's own answer decide."""
+        warnings, concerns = screening_context(case)[2], context_concerns(case)
+        assessment = {"screening_policy": SCREENING_POLICY, "risk_reasons": warnings, "context_concerns": concerns}
+        if case.get("safety_review"):
+            decision, summary = "reverse", "Returned because the sender reported a safety concern."
+        elif concerns:
+            decision, summary = "reverse", "Fixed rules returned this payment: " + "; ".join(concerns) + "."
+            assessment["return_reason"] = "rules"
+        elif warnings and not (case.get("sender_check") or {}).get("own_choice"):
+            decision, summary = "reverse", "Returned because the sender did not confirm an unusual payment: " + "; ".join(warnings) + "."
+            assessment["return_reason"] = "unconfirmed"
+        elif warnings:
+            decision, summary = "clear", "The sender saw why this payment is unusual and confirmed it was their own choice: " + "; ".join(warnings) + "."
+            assessment["cooling_off"] = case["amount"] > WAIT_ABOVE_PAISE
+        else:
+            decision, summary = "clear", "Fixed rules found nothing unusual."
+        return {"agent": "rules", "stage": "screen", "model": None, "audience": "Ledger", "decision": decision, "summary": summary, "assessment": assessment}
+
+    def advise_next(self):
+        """Record what Laya thinks of a payment that was already decided."""
+        try:
+            transfer_id, case = self.unread.popleft()
+        except IndexError:
+            return False
+        try:
+            second_opinions.record_laya(self.store, transfer_id, self.decision_engine.decide("screen", case, [], LAYA_SECONDS))
+        except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
+            logging.warning("Laya's opinion was unavailable (%s)", type(error).__name__)
+        return True
+
+    def opinion_next(self):
+        job = second_opinions.claim(self.store)
+        if job:
+            self.give_opinion(*job)
+        return bool(job)
+
+    def give_opinion(self, transfer_id, token):
+        """Ask all six reviewers. They are not told what the rules decided."""
+        case = self.store.dialogue(transfer_id)
+        turns = [turn for turn in case["turns"] if turn["stage"] in {"screen", "review"}]
+        deadline = time.monotonic() + 120
         for group in REVIEW_GROUPS:
-            if stop:
-                break
-            missing = [agent for agent in group if agent not in completed]
+            # A resumed review sees the same earlier stages as its siblings.
+            evidence = [turn for turn in turns if turn["agent"] not in group]
+            missing = [agent for agent in group if agent not in {turn["agent"] for turn in turns}]
             if not missing:
                 continue
-            # A resumed peer review sees the same earlier stages as its siblings.
-            evidence = [turn for turn in turns if turn["agent"] not in group]
-            assessment = partial(self.review, case, evidence, deadline - 14)
-            if len(missing) == 1:
-                batch = [assessment(missing[0])]
-            else:
-                with ThreadPoolExecutor(max_workers=len(missing)) as reviewers:
-                    batch = list(reviewers.map(assessment, missing))
+            with ThreadPoolExecutor(max_workers=len(missing)) as reviewers:
+                batch = list(reviewers.map(partial(self.review, case, evidence, deadline), missing))
             for turn in batch:
-                if not self.store.publish_turn(transfer_id, token, turn):
+                if not second_opinions.add(self.store, transfer_id, token, turn):
                     return
-                turns.append(turn)
-            stop = self.early_return(turns)
-        if stop:
-            self.store.publish_turn(transfer_id, token, stop)
-            return
-        # Both review workers share one Laya request slot. Screening has its own.
-        if self.final_decision_slot.acquire(timeout=max(0, deadline - time.monotonic())):
-            try:
-                end = self.assess(LAYA, "final", case, turns, None, deadline)
-            finally:
-                self.final_decision_slot.release()
-        else:
-            blocked = self.release_block(case, turns)
-            end = self.system_turn("final", "reverse" if blocked else "settle", blocked or "The panel supported release.")
-        self.store.publish_turn(transfer_id, token, end)
+            turns += batch
+        second_opinions.finish(self.store, transfer_id, token, len(REVIEW_ORDER))
 
-    def review(self, case, evidence, deadline, agent):
-        return self.assess(agent, "review", case, evidence, REVIEW_ASSIGNMENTS[agent], deadline)
-
-    @staticmethod
-    def system_turn(stage, decision, summary):
-        return {"agent": "system", "stage": stage, "model": None,
-                "audience": "Ledger", "decision": decision, "summary": summary}
-
-    def assess(self, agent, stage, case, turns, task, deadline):
-        if agent == LAYA:
-            try:
-                remaining = deadline - time.monotonic()
-                if not self.decision_engine or remaining <= 0:
-                    raise ValueError("Laya unavailable")
-                turn = self.decision_engine.decide(stage, case, turns, min(remaining, SCREEN_SECONDS if stage == "screen" else 12))
-                if stage == "screen":
-                    turn = self.screen(case, turn)
-                if stage == "final":
-                    blocked = self.release_block(case, turns)
-                    warnings = recorded_warnings(case, turns)
-                    turn["decision"] = "reverse" if blocked else "settle"
-                    if not case.get("safety_review"):
-                        turn["summary"] += " This choice is advisory. " + (
-                            f"{blocked} The reservation was returned." if blocked else
-                            "The release rule passed: six valid assessments, coordinator support and fewer than two specialist objections."
-                            + (" The panel cleared this warning: " + "; ".join(warnings) + "." if warnings else ""))
-                turn["audience"] = self.audience(agent, stage, turn["decision"])
-                return turn
-            except (OSError, HTTPException, LookupError, AttributeError, TypeError, ValueError, RecursionError) as error:
-                # Laya only advises. An outage must not stop honest payments, and the same rules still apply.
-                logging.warning("Local Laya decision unavailable (%s)", type(error).__name__)
-                if stage == "screen":
-                    return self.screen(case, self.system_turn(stage, "clear", "Laya was unavailable, so the recorded rules decided."))
-                blocked = self.release_block(case, turns)
-                return self.system_turn(stage, "reverse" if blocked else "settle", "Laya was unavailable, so the release rule decided. "
-                                        + (f"{blocked} The reservation was returned." if blocked else "The panel supported release."))
-        if stage != "review":
-            return self.system_turn(stage, "reverse", "Laya could not validate a decision. The reservation was returned to the sender.")
+    def review(self, case, turns, deadline, agent):
+        stage, task = "review", REVIEW_ASSIGNMENTS[agent]
         provider = self.providers.get(agent)
         for index, attempt in self.pool.attempts(agent) if provider else []:
             remaining = deadline - time.monotonic()
@@ -489,17 +408,13 @@ class PaymentOrchestrator:
             summary = "The recommendation did not establish a release basis from payment behaviour and safety evidence."
         return {"agent": agent, "stage": "review", "model": provider.model, "decision": decision,
                 "summary": summary, "assessment": assessment,
-                "audience": PaymentOrchestrator.audience(agent, "review", decision)}
+                "audience": PaymentOrchestrator.audience(agent)}
 
     @staticmethod
-    def audience(agent, stage, decision):
-        if stage == "final" or (stage == "screen" and decision != "hold"):
-            return "Ledger"
-        if stage == "screen":
-            return "Behaviour, recipient and device specialists"
+    def audience(agent):
         next_group = REVIEW_GROUP_BY_AGENT[agent] + 1
         if next_group == len(REVIEW_GROUPS):
-            return PaymentOrchestrator.agent_name(LAYA)
+            return "Bank staff"
         if len(REVIEW_GROUPS[next_group]) > 1:
             return "Ordinary and fraud case advocates"
         return PaymentOrchestrator.agent_name(REVIEW_GROUPS[next_group][0])

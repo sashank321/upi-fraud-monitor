@@ -25,7 +25,7 @@ with TemporaryDirectory() as folder:
     # No AI service at all: rules and the payer's answers must be enough.
     worker = PaymentOrchestrator(store, None, SimpleNamespace(models={}), None)
     stop = Event()
-    for task, wait in ((store.expire, .3), (partial(worker.run_next, "screening"), .1), (partial(worker.run_next, "deliberating"), .1)):
+    for task, wait in ((store.expire, .3), (worker.run_next, .1)):
         Thread(target=work_until_stopped, args=(stop, task, wait), daemon=True).start()
     handler = partial(Handler, store=store, auth=auth, model=None, public_url=None, openbot_url=None, orchestrator=worker)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:

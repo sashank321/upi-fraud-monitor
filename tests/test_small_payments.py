@@ -8,6 +8,7 @@ from unittest.mock import patch
 from autonomous_store import AutonomousStore, SMALL_PAYMENT_WINDOW_SECONDS
 from laya_decisions import LayaDecisionEngine, MODEL, REVISION, SCREENING_POLICY, SHADOW_POLICY
 from operations import ledger_status
+from orchestration import PaymentOrchestrator
 from payments import PaymentError
 
 
@@ -38,7 +39,7 @@ class SmallPaymentTest(unittest.TestCase):
         now = time.time()
         with patch("autonomous_store.time.time", return_value=now):
             ref, _ = self.store.transfer("canteen", 35000, "delayed")
-            _, lease = self.store.claim_run("screening")
+            _, lease = self.store.claim_run()
         with patch("autonomous_store.time.time", return_value=now + 90):
             self.assertTrue(self.store.publish_turn(ref, lease, {
                 "agent": "system", "model": None, "audience": "Test", "stage": "screen",
@@ -62,7 +63,7 @@ class SmallPaymentTest(unittest.TestCase):
                 self.assertIsNone(case["turns"][0]["model"])
                 self.assertEqual(self.store.transfer(payee, amount, key), (reference, False))
         self.assertEqual(self.store.queue_status()["pending"], 1)
-        self.assertEqual(self.store.claim_run("screening")[0], boundary)
+        self.assertEqual(self.store.claim_run()[0], boundary)
         self.assertEqual(self.store.shadow_summary(SHADOW_POLICY)["screenings"], 0)
         self.assertTrue(ledger_status(self.store.path)["balanced"])
 
@@ -73,16 +74,17 @@ class SmallPaymentTest(unittest.TestCase):
         self.assertIn("recent burst", case["hold_reasons"][0])
         self.assertEqual(self.store.transfer("new-recipient", 1000, "burst"), (reference, False))
         self.assertEqual(self.store.receiver_receipt(reference, "new-recipient")["credit_status"], "pending")
-        claimed, token = self.store.claim_run("screening")
+        claimed, token = self.store.claim_run()
         self.assertEqual(reference, claimed)
         result = {"model": MODEL, "revision": REVISION,
                   "answer": {"choice": "clear", "probabilities": {"clear": .99, "hold": .01}}}
         turn = LayaDecisionEngine.validate(result, "screen", case)
         self.assertEqual(turn["decision"], "hold")
         self.assertEqual(turn["assessment"]["screening_policy"], SCREENING_POLICY)
-        self.assertTrue(self.store.publish_turn(reference, token, {**turn, "audience": "Panel"}))
-        self.assertEqual(self.store.dialogue(reference)["phase"], "deliberating")
-        self.store.cancel_pending(reference, "sender")
+        turn = PaymentOrchestrator.screen(case)
+        self.assertEqual(turn["decision"], "reverse")
+        self.assertTrue(self.store.publish_turn(reference, token, turn))
+        self.assertEqual((self.store.dialogue(reference)["status"], self.store.dialogue(reference)["return_reason"]), ("cancelled", "unconfirmed"))
         self.assertTrue(ledger_status(self.store.path)["balanced"])
         self.assertEqual(self.store.view("sender")["account"]["reserved"], 0)
 

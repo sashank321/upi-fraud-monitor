@@ -102,7 +102,7 @@ export function Outcome({ payment, words }) {
   const reason = { safety: words.safety, unavailable: words.unavailable, too_late: words.late }[payment.return_reason] || (payment.status === "expired" ? words.late : facts.length ? "" : words.other);
   return <div className="payer-reason"><strong>{words.why}</strong>
     {reason && <p>{reason}</p>}{facts.length > 0 && !reason && <ul>{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>}
-    <p>{words.safe}{facts.length > 0 && !reason ? ` ${words.doubt}` : ""}</p></div>;
+    <p>{words.safe}{facts.length > 0 && !reason ? ` ${words.doubt}` : ""}{payment.return_reason === "rules" && !risky(payment) ? ` ${words.meet}` : ""}</p></div>;
 }
 
 const risky = (payment) => payment.facts?.some((fact) => ["reported", "swapped_qr"].includes(fact.code));
@@ -143,7 +143,8 @@ export function PaymentHistory({ payments, words, stops, onCancel, onRetry, onRe
         <button type="button" className="quiet" onClick={() => onReport(item.payee)}>{words.report}</button></>}
       {item.status === "settled" && <button type="button" className="payer-wrong" onClick={() => onHelp(item)}>{words.wrong}</button>}
       {/* A retry button beside a scam warning would invite the same mistake. */}
-      {onRetry && !risky(item) && !stops?.[item.payee] && item.status === "cancelled" && !item.cancelled_by && !item.safety_review?.length && !item.retry_id && retriedId !== item.id &&
+      {/* The same facts would return it again. */}
+      {onRetry && !risky(item) && item.return_reason !== "rules" && !stops?.[item.payee] && item.status === "cancelled" && !item.cancelled_by && !item.safety_review?.length && !item.retry_id && retriedId !== item.id &&
         <button type="button" className="quiet" onClick={() => onRetry(item)}>{words.retry}</button>}
       <details className="receipt-reference"><summary>{words.reference}</summary>
         <input aria-label={words.reference} value={item.id} readOnly onFocus={(event) => event.target.select()} /></details></div>
