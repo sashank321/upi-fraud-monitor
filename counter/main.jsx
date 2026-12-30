@@ -1,3 +1,4 @@
+import { Icon } from "../web/icons.jsx";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { cleanAddress, judge, readCode } from "./code.mjs";
@@ -87,8 +88,8 @@ function Scanner({ words, onRead, onBack }) {
   }
   return <section className="scanner"><h1>{words.camera}</h1>
     {blocked ? <p className="note warn" role="alert">{words.noCamera}</p> : <div className="view"><video ref={video} muted playsInline aria-label={words.camera} /><span aria-hidden="true" /></div>}
-    {reading ? <p className="note" role="status">⏳ {words.reading}</p> : error ? <p className="note warn" role="alert">{error}</p> : slow && !blocked && <p className="note" role="status">{words.light}</p>}
-    <label className="button plain">📷 {words.photo}<input type="file" accept="image/*" capture="environment" onChange={photo} /></label>
+    {reading ? <p className="note" role="status"><Icon name="waiting" /> {words.reading}</p> : error ? <p className="note warn" role="alert">{error}</p> : slow && !blocked && <p className="note" role="status">{words.light}</p>}
+    <label className="button plain"><Icon name="camera" /> {words.photo}<input type="file" accept="image/*" capture="environment" onChange={photo} /></label>
     <button type="button" className="plain" onClick={onBack}>← {words.back}</button></section>;
 }
 
@@ -145,7 +146,7 @@ function App() {
       setFresh(codes[0]); setProblem(""); setScreen("confirm");
     } catch { setProblem("unclear"); setScreen("source"); }
   }
-  const listen = spoken && <><button type="button" className="plain" onClick={() => setMute(!speak(spoken, data.language))}>🔊 {words.listen}</button>
+  const listen = spoken && <><button type="button" className="plain" onClick={() => setMute(!speak(spoken, data.language))}><Icon name="speaker" /> {words.listen}</button>
     {mute && <p className="note">{words.noVoice}</p>}</>;
   const home = () => { setProblem(""); setScreen("home"); };
   return <main>
@@ -156,15 +157,15 @@ function App() {
       {data.codes.length === 0 ? <><p className="lead">{words.intro}</p><button type="button" className="big" onClick={() => setScreen("source")}>{words.start}</button></> : <>
         <div className={`status ${status.state}`} role="status"><span aria-hidden="true">{{ due: "?", done: "✓", danger: "✕" }[status.state]}</span><strong>{words[status.state]}</strong>
           {status.state === "done" && status.total > 1 && <small>{fill(words.seen, status)}</small>}</div>
-        <button type="button" className="big" onClick={() => setScreen("check")}>🔍 {words.check}</button>
+        <button type="button" className="big" onClick={() => setScreen("check")}><Icon name="search" /> {words.check}</button>
         <div className="week"><p>{words.week}</p><ol>{lastDays(data).map((item) => <li key={item.day} className={item.state}><span className="hidden">{item.day} {words[{ none: "dayNone", done: "dayDone", danger: "dayDanger" }[item.state]]}</span>
           <span aria-hidden="true">{{ none: "–", done: "✓", danger: "✕" }[item.state]}</span></li>)}</ol></div>
-        <a className="button plain" href={reminderLink(words.remindTitle)} target="_blank" rel="noopener noreferrer">⏰ {words.remind}</a>
-        <button type="button" className="plain" onClick={() => setScreen("codes")}>▣ {words.codes} ({data.codes.length})</button></>}
-      <button type="button" className="plain" onClick={() => setScreen("practice")}>🎯 {shopWords[data.language].practise}</button>
-      <p className="small">🔒 {words.private}</p></section>}
+        <a className="button plain" href={reminderLink(words.remindTitle)} target="_blank" rel="noopener noreferrer"><Icon name="clock" /> {words.remind}</a>
+        <button type="button" className="plain" onClick={() => setScreen("codes")}><Icon name="scan" /> {words.codes} ({data.codes.length})</button></>}
+      <button type="button" className="plain" onClick={() => setScreen("practice")}><Icon name="target" /> {shopWords[data.language].practise}</button>
+      <p className="small"><Icon name="lock" /> {words.private}</p></section>}
     {screen === "practice" && <Practice language={data.language} onClose={home} />}
-    {screen === "source" && <section><h1 ref={heading} tabIndex={-1}>{words.start}</h1><p className="note warn">⚠ {words.source}</p><p className="lead">{words.source2}</p>{listen}
+    {screen === "source" && <section><h1 ref={heading} tabIndex={-1}>{words.start}</h1><p className="note warn"><Icon name="warning" /> {words.source}</p><p className="lead">{words.source2}</p>{listen}
       <button type="button" className="big" onClick={() => { setProblem(""); setScreen("add"); }}>{words.ready}</button>
       <details><summary>{words.type}</summary><form onSubmit={(event) => {
         event.preventDefault();
@@ -188,7 +189,7 @@ function App() {
       <h1 ref={heading} tabIndex={-1} className={result.verdict} role="alert">{words[result.key]}</h1>
       {result.address && <p className="identity"><strong>{result.address}</strong>{result.name && result.verdict === "bad" && <span>“{result.name}”</span>}</p>}
       {result.verdict === "good" && result.amount > 0 && <p className="note warn">{fill(words.fixed, { amount: result.amount })}</p>}{listen}
-      {result.verdict === "bad" && <><ol className="steps">{steps.map((step) => <li key={step}>{words[step]}</li>)}</ol><a className="button big danger" href="tel:1930">📞 {words.call}</a></>}
+      {result.verdict === "bad" && <><ol className="steps">{steps.map((step) => <li key={step}>{words[step]}</li>)}</ol><a className="button big danger" href="tel:1930"><Icon name="phone" /> {words.call}</a></>}
       {result.verdict === "good" ? <><h2>{words.all}</h2><button type="button" onClick={() => setScreen("check")}>{words.more}</button><button type="button" className="plain" onClick={home}>{words.finish}</button></> :
         <><button type="button" onClick={() => setScreen("check")}>{words.again}</button><button type="button" className="plain" onClick={home}>← {words.back}</button></>}</section>}
     {screen === "codes" && <section><h1 ref={heading} tabIndex={-1}>{words.codes}</h1><ul className="codes">{data.codes.map((item) => <li key={item.address}><p className="identity"><strong>{item.address}</strong><span>{item.name}</span></p>

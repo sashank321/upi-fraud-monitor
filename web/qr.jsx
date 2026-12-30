@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
 import qrcode from "qrcode-generator";
+import { Icon } from "./icons.jsx";
 import { PractiseButton, ShopSign } from "./shop-tools.jsx";
 import { LanguagePicker, fill, speak, useLanguage } from "./speech.jsx";
 
@@ -158,11 +159,11 @@ export function QrCheck({ api, shopkeeper = false, base = "/api/receiver", shops
   return <dialog ref={dialog} className="modal" aria-labelledby="qr-title" onClose={onClose}><div className="modal-box qr-box" lang={language}>
     <LanguagePicker value={language} onChange={setLanguage} />
     {result ? <div className={`qr-result ${good ? "qr-good" : ask ? "qr-ask" : "qr-bad"}`}>
-      <span className="qr-symbol" aria-hidden="true">{good ? "✓" : ask ? "?" : "✕"}</span>
+      <span className="qr-symbol" aria-hidden="true"><Icon name={good ? "check" : ask ? "question" : "close"} /></span>
       <h2 id="qr-title" ref={heading} tabIndex={-1}>{message}</h2>
       {result.payee && <p className="qr-name"><small>{words.accountName}</small><strong>{result.payee.name}</strong><span>{result.address}</span></p>}
       {result.name_differs && <p className="qr-lie">{fill(words.lie, { name: result.claimed_name })}</p>}
-      <button type="button" className="quiet" onClick={() => setMute(!speak(shopkeeper && !good ? [message, ...steps].join(" ") : message, language))}>🔊 {words.listen}</button>
+      <button type="button" className="quiet" onClick={() => setMute(!speak(shopkeeper && !good ? [message, ...steps].join(" ") : message, language))}><Icon name="speaker" /> {words.listen}</button>
       {mute && <p className="muted">{words.noVoice}</p>}
       <div className="qr-actions">
         {!shopkeeper && good && <button type="button" className="primary" onClick={() => onPay(result)}>{words.cont}</button>}
@@ -183,8 +184,8 @@ export function QrCheck({ api, shopkeeper = false, base = "/api/receiver", shops
           <input type="radio" name="qr-shop" value={item.id} checked={shop === item.id} onChange={() => setShop(item.id)} /> {item.name}</label>)}</fieldset>}
       {ready && <>
         {camera ? <Camera onRead={check} onFail={() => { setCamera(false); setError(words.noCamera); }} /> :
-          <button type="button" className="primary full-width" onClick={() => { setError(""); setCamera(true); }}>📷 {words.camera}</button>}
-        <label className="qr-photo">🖼 {words.photo}<input type="file" accept="image/*" capture="environment" onChange={readPhoto} /></label>
+          <button type="button" className="primary full-width" onClick={() => { setError(""); setCamera(true); }}><Icon name="camera" /> {words.camera}</button>}
+        <label className="qr-photo"><span><Icon name="photo" /> {words.photo}</span><input type="file" accept="image/*" capture="environment" onChange={readPhoto} /></label>
         <details><summary>{words.type}</summary><form onSubmit={(event) => { event.preventDefault(); check(typed); }}>
           <label htmlFor="qr-text">UPI</label><input id="qr-text" value={typed} maxLength={1000} placeholder="upi://pay?pa=…" required onChange={(event) => setTyped(event.target.value)} />
           <button type="submit" className="quiet qr-submit">{shopkeeper ? words.check : words.checkShop}</button></form></details>
@@ -230,24 +231,24 @@ export function ShopCode({ api, shop, account, demo, payments, offline, rupees, 
   return <section className="shop-code" lang={language} aria-labelledby="shop-code-title">
     <LanguagePicker value={language} onChange={setLanguage} />
     <h2 id="shop-code-title">{words.title}</h2>
-    {warning && <div className={`qr-alert ${urgent || quiet || offline ? "" : "qr-notice"}`} role="alert"><span aria-hidden="true">{offline ? "📵" : "⚠"}</span><strong>{warning}</strong></div>}
+    {warning && <div className={`qr-alert ${urgent || quiet || offline ? "" : "qr-notice"}`} role="alert"><span aria-hidden="true"><Icon name={offline ? "offline" : "warning"} /></span><strong>{warning}</strong></div>}
     <div className="shop-today"><span>{words.today}</span><strong>{helper ? (shop.today.last ? "✓" : "–") : rupees(shop.today.amount)}</strong>
       <small>{shop.today.last ? `✓ ${words.last} ${clock(shop.today.last)}` : words.none}</small></div>
-    <button type="button" className={`primary full-width shop-check ${(urgent || quiet) && !offline ? "qr-stop" : ""}`} onClick={() => setChecking(true)}>🔍 {words.check}</button>
+    <button type="button" className={`primary full-width shop-check ${(urgent || quiet) && !offline ? "qr-stop" : ""}`} onClick={() => setChecking(true)}><Icon name="search" /> {words.check}</button>
     <p className={shop.checked_today ? "shop-done" : "shop-due"}>{shop.checked_today ? `✓ ${words.done}` : shop.closed_today ? words.closedNote : `○ ${words.morning}`}</p>
     {quiet && !example && !helper && <button type="button" className="quiet" onClick={() => api("/api/receiver/closed-today", {}).catch(() => {})}>{words.closed}</button>}
     <button type="button" className="quiet shop-voice" aria-pressed={voice} onClick={() => {
       if (voice) window.speechSynthesis?.cancel();
       else say(fill(words.received, { amount: 10 }));
       setVoice(!voice);
-    }}>{voice ? `🔊 ${words.voiceOn}` : `🔈 ${words.voiceOff}`}</button>
+    }}><Icon name={voice ? "speaker" : "quiet"} /> {voice ? words.voiceOn : words.voiceOff}</button>
     {mute && <p className="muted">{words.noVoice}</p>}
     <p className="qr-tip">{words.trust}</p>
     {shop.sign && <ShopSign sign={shop.sign} language={language} onWrong={() => setChecking(true)} />}
     <PractiseButton language={language} />
-    {!helper && <><button type="button" className="quiet" aria-expanded={showing} onClick={() => setShowing(!showing)}>▣ {showing ? words.hide : words.show}</button>
+    {!helper && <><button type="button" className="quiet" aria-expanded={showing} onClick={() => setShowing(!showing)}><Icon name="scan" /> {showing ? words.hide : words.show}</button>
     {showing && <><QrImage text={demoLink(shop.address, shop.name, shop.screen_code)} label={shop.name} />
-      <button type="button" className="quiet" onClick={() => window.print()}>🖨 {words.print}</button></>}
+      <button type="button" className="quiet" onClick={() => window.print()}><Icon name="print" /> {words.print}</button></>}
     {createPortal(<div className="print-sheet" aria-hidden="true"><h1>{shop.name}</h1><QrImage text={demoLink(shop.address, shop.name)} label="" /><p>{shop.address}</p></div>, document.body)}
     {demo && <button type="button" className="quiet demo-example" aria-pressed={example} onClick={() => setExample(!example)}>{example ? "Hide the example" : "Simulator: show an example of payments stopping"}</button>}</>}
     {checking && <QrCheck api={api} shopkeeper base={helper ? "/api/helper" : "/api/receiver"} ownShop={account} demo={demo} onClose={() => setChecking(false)} />}

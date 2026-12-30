@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import GradientText from "./react-bits/GradientText.jsx";
-import GlassSurface from "./react-bits/GlassSurface.jsx";
 import { Bank } from "./bank.jsx";
 import { views, icons, role, parameters, displayMoney, timestamp, isPendingPayment, api, useFeed, Card, Intro, Notice, Transfers, Wallet } from "./common.jsx";
 import { Guide } from "./guide.jsx";
+import { Icon } from "./icons.jsx";
 import { ShopCode } from "./qr.jsx";
 import { Sender } from "./sender.jsx";
 import { Helper } from "./helper.jsx";
 import { HelperPhones } from "./shop-tools.jsx";
-import "./app.css";
-import "./workspace.css";
-import "./design.css";
-import "./payments-workspace.css";
-import "./guide.css";
-import "./theme.css";
+import "./style.css";
 
 function Login({ accounts, choice, allowRemember }) {
   const [password, setPassword] = useState("");
@@ -37,12 +31,12 @@ function Login({ accounts, choice, allowRemember }) {
     }
   }
   return <div className="access-panel react-login">
-    <Card dark className="access-info"><div><span className="mark" aria-hidden="true"><span /><span /><span /></span>
-      <h1><GradientText colors={["#ffffff", "#dcebe2", "#a9d4bd"]} animationSpeed={18}>UPI Fraud Monitor</GradientText></h1>
+    <div className="access-info"><div><span className="mark" aria-hidden="true"><span /><span /><span /></span>
+      <h1>UPI Fraud Monitor</h1>
       <p>Make a simulated payment and see how the bank goes from screening to credit or refund.</p></div>
       <div className="login-route" aria-hidden="true"><span>Screen</span><i /><span>Review</span><i /><span>Settle</span></div>
-      <a href="/guide">See how it works ↗</a></Card>
-    <div className="access-form"><h2>Sign in</h2>
+      <a href="/guide">See how it works</a></div>
+    <div className="access-form panel"><h2>Sign in</h2>
       <p>{allowRemember ? "Sign in as the bank operator to use the role switcher." : "Use the credentials assigned to your account."}</p>
       <form onSubmit={signIn}>
         <label htmlFor="username">Demo account</label>
@@ -52,7 +46,7 @@ function Login({ accounts, choice, allowRemember }) {
         <label htmlFor="password">Password</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
         {allowRemember && <label className="checkbox"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Remember me on this browser</label>}
-        <button className="primary full-width" disabled={busy || !accounts.length}>Sign in <span aria-hidden="true">↗</span></button>
+        <button className="primary full-width" disabled={busy || !accounts.length}>Sign in</button>
       </form><Notice error>{error}</Notice></div>
   </div>;
 }
@@ -80,7 +74,7 @@ function Switcher({ dialog, user, accounts, filter, setChoice }) {
   }
   return <dialog ref={dialog} className="modal" aria-labelledby="switch-title"><Card className="modal-box">
     <div className="modal-heading"><h2 id="switch-title">{user ? "Switch account" : "Choose an account"}</h2>
-      <form method="dialog"><button className="quiet modal-close" aria-label="Close account picker">×</button></form></div>
+      <form method="dialog"><button className="quiet modal-close" aria-label="Close account picker"><Icon name="close" /></button></form></div>
     {Object.keys(views).filter((target) => target !== "guide" && (!filter || target === filter)).map((target) =>
       <div className="account-group" key={target}><h3>{views[target]}</h3>
         {accounts.filter((account) => account.role === target).map((account) => <button key={account.username} type="button"
@@ -119,7 +113,7 @@ function ReceiptLookup({ onReceipt }) {
     }
   }
   const credited = receipt?.credit_status === "credited";
-  return <Card className="verify-card"><div className="panel-title"><h2>Verify a payment</h2><span className="section-icon" aria-hidden="true">✓</span></div>
+  return <Card className="verify-card"><div className="panel-title"><h2>Verify a payment</h2><span className="section-icon" aria-hidden="true"><Icon name="check" /></span></div>
     <p>Check the sender’s reference against your own ledger before accepting a payment.</p>
     <form className="receipt-lookup" onSubmit={check}>
       <label htmlFor="receiver-reference">Payment reference</label>
@@ -153,7 +147,7 @@ function Receiver({ user }) {
     {account && data.shop && <Card><ShopCode key={account.id} api={api} shop={data.shop} account={account} demo={data.demo} payments={data.transfers}
       offline={Boolean(error)} rupees={displayMoney} clock={timestamp} /></Card>}
     {account && data.shop && <HelperPhones helpers={data.shop.helpers} />}
-    <Card className="receiver-profile"><div className="profile-identity"><span className="section-icon" aria-hidden="true">↙</span>
+    <Card className="receiver-profile"><div className="profile-identity"><span className="section-icon" aria-hidden="true"><Icon name="receive" /></span>
       <div><h2>{account?.name || user.name}</h2><p className="profile-address">{account?.address || "Loading…"}</p></div></div>
       <button className="quiet" disabled={!account} onClick={async () => {
         try { await navigator.clipboard.writeText(account.address); setNotice("UPI ID copied."); }
@@ -196,12 +190,10 @@ function App() {
           if (id === "guide" || user?.role === id || !accounts.length || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault(); showPicker(id);
         }}><span className="nav-icon" aria-hidden="true">{icons[id]}</span><span>{name}</span></a>)}</nav></aside>
-    <div className="workspace-content"><div className="workspace-toolbar">
-      <GlassSurface className="toolbar-glass" width="100%" height="auto" borderRadius={20} refraction={false} backgroundOpacity={0.68} saturation={1.12}>
-        <header className="workspace-bar"><strong>{views[role] || "Account access"}</strong>
+    <div className="workspace-content"><header className="workspace-toolbar"><strong>{views[role] || "Account access"}</strong>
       <div className="workspace-actions"><span className="environment"><span className="indicator" aria-hidden="true" />Simulated funds</span><button className="account-trigger" aria-haspopup="dialog" onClick={() => showPicker()}>
-        <span className="account-avatar" aria-hidden="true">⇄</span><span><strong>{user?.name || "Choose account"}</strong><small>{user ? "Switch account" : "Sign in"}</small></span>
-      </button></div></header></GlassSurface></div>
+        <span className="account-avatar" aria-hidden="true"><Icon name="switch" /></span><span><strong>{user?.name || "Choose account"}</strong><small>{user ? "Switch account" : "Sign in"}</small></span>
+      </button></div></header>
       <main id="main-content"><Notice error>{error}</Notice>{role === "guide" ? <Guide /> :
         role === "login" ? <Login accounts={accounts} choice={choice} allowRemember={data?.allow_remember ?? false} /> :
           user?.role === role ? ({ sender: <Sender />, receiver: <Receiver user={user} />, bank: <Bank /> })[role] : null}</main>

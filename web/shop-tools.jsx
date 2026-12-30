@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, Notice, api, displayMoney, timeLeft, timestamp } from "./common.jsx";
+import { Icon } from "./icons.jsx";
 import { PracticeDialog } from "./practice.jsx";
 import { pictures, shopWords, signName } from "./shop-words.mjs";
 import { fill, useLanguage } from "./speech.jsx";
@@ -50,6 +51,6 @@ export function HelperPhones({ helpers }) {
 export function PractiseButton({ language }) {
   const words = shopWords[language];
   const [open, setOpen] = useState(false);
-  return <><button type="button" className="quiet full-width practise-button" onClick={() => setOpen(true)}><span aria-hidden="true">🎯</span><span><strong>{words.practise}</strong><small>{words.practiseShort}</small></span></button>
+  return <><button type="button" className="quiet full-width practise-button" onClick={() => setOpen(true)}><span className="section-icon" aria-hidden="true"><Icon name="target" /></span><span><strong>{words.practise}</strong><small>{words.practiseShort}</small></span></button>
     {open && <PracticeDialog language={language} onClose={() => setOpen(false)} />}</>;
 }

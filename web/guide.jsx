@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { Icon } from "./icons.jsx";
 import { role, money, displayMoney, api, useFeed, Card, Intro, Notice } from "./common.jsx";
 
 const walkthroughSteps = [
-  { icon: "↗", label: "Confirm" }, { icon: "◎", label: "Screen" },
-  { icon: "⚑", label: "Decide" }, { icon: "✓", label: "Resolve" },
+  { icon: "send", label: "Confirm" }, { icon: "rules", label: "Screen" },
+  { icon: "flag", label: "Decide" }, { icon: "check", label: "Resolve" },
 ];
 
 const walkthroughs = [{
@@ -152,7 +153,7 @@ function GuideWalkthrough() {
     <Card className="guide-run">
       <ol className="guide-steps" aria-label="Payment stages">{steps.map(({ icon, label }, index) => <li key={label}>
         <button type="button" aria-current={step === index ? "step" : undefined} onClick={() => setStep(index)}>
-          <span aria-hidden="true">{icon}</span>{label}</button></li>)}</ol>
+          <span aria-hidden="true"><Icon name={icon} /></span>{label}</button></li>)}</ol>
       <div className="guide-stage" aria-live="polite">
         <div className="guide-stage-copy"><h3>{title}</h3><p>{description}</p></div>
         <div className="guide-funds" data-outcome={resolved && settled ? "credited" : resolved ? "returned" : "pending"}>

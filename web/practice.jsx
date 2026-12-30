@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./icons.jsx";
 import { practiceWords, round } from "./practice-stories.mjs";
 import { fill, speak } from "./speech.jsx";
 
@@ -17,7 +18,7 @@ export function Practice({ language, onClose }) {
   const said = !card ? `${fill(words.score, { right: cards.length - missed.length, total: cards.length })} ${words.rule}` :
     answer ? `${right ? words.good : words.bad} ${card.story.scam ? words.wasScam : words.wasFine} ${text.why}` : `${text.story} ${words.title}`;
   useEffect(() => { heading.current?.focus(); setMute(!speak(said, language)); return () => window.speechSynthesis?.cancel(); }, [said, language]);
-  const listen = <><button type="button" className="quiet plain" onClick={() => setMute(!speak(said, language))}>🔊 {words.listen}</button>{mute && <p className="muted note">{words.noVoice}</p>}</>;
+  const listen = <><button type="button" className="quiet plain" onClick={() => setMute(!speak(said, language))}><Icon name="speaker" /> {words.listen}</button>{mute && <p className="muted note">{words.noVoice}</p>}</>;
   function start(items) { setCards(round(items)); setAt(0); setAnswer(null); setMissed([]); }
   function choose(value) { setAnswer(value); if (value === "wrong") setMissed((list) => [...list, card.story]); }
   if (!card) return <section className="practice" lang={language}><span className="practice-icon" aria-hidden="true">{missed.length ? "💪" : "🏆"}</span>
@@ -26,7 +27,7 @@ export function Practice({ language, onClose }) {
     <button type="button" className="quiet plain" onClick={() => start()}>{words.restart}</button><button type="button" className="quiet plain" onClick={onClose}>{words.close}</button></section>;
   const choices = card.flip ? ["wrong", "right"] : ["right", "wrong"];
   return <section className="practice" lang={language}><small>{fill(words.step, { n: at + 1, total: cards.length })}</small>
-    <span className="practice-icon" aria-hidden="true">{answer ? (right ? "✓" : "✕") : card.story.icon}</span>
+    <span className={`practice-icon ${answer || ""}`} aria-hidden="true">{answer ? <Icon name={right ? "check" : "close"} /> : card.story.icon}</span>
     {answer ? <><h2 ref={heading} tabIndex={-1}>{right ? words.good : words.bad} {card.story.scam ? words.wasScam : words.wasFine}</h2><p>{text.why}</p>{listen}
       <button type="button" className="primary" onClick={() => { setAt(at + 1); setAnswer(null); }}>{words.next} →</button></> :
       <><p className="practice-story">{text.story}</p><h2 ref={heading} tabIndex={-1}>{words.title}</h2>{listen}

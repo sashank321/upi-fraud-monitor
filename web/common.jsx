@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import SpotlightCard from "./react-bits/SpotlightCard.jsx";
+import { Icon } from "./icons.jsx";
 
 export const views = { sender: "Sender", receiver: "Receiver", bank: "Bank operations", guide: "How it works" };
-export const icons = { sender: "↗", receiver: "↙", bank: "◎", guide: "≡" };
+export const icons = { sender: <Icon name="send" />, receiver: <Icon name="receive" />, bank: <Icon name="bank" />, guide: <Icon name="guide" /> };
 export const role = location.pathname.slice(1) || "login";
 export const parameters = new URLSearchParams(location.search);
 export const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -72,11 +72,8 @@ export function useFeed(path, interval = 0, retain = false) {
   return value.path === path || retain ? value : { data: null, error: "" };
 }
 
-export function Card({ children, dark = false, className = "", ...props }) {
-  return <SpotlightCard theme={dark ? "dark" : "light"} spotlightColor={dark ? "#8979f2" : "#a294ff"}
-    intensity={.3} proximity={28} className={`panel bit-panel ${dark ? "bit-dark" : ""} ${className}`} {...props}>
-    {children}
-  </SpotlightCard>;
+export function Card({ children, className = "", ...props }) {
+  return <div className={`panel ${className}`} {...props}>{children}</div>;
 }
 
 export function Intro({ title, children, action }) {
@@ -95,7 +92,7 @@ export function Badge({ status }) {
 export function Transfers({ items, current, choose, incoming = false, references = false, empty = "No payments yet." }) {
   if (!items.length) return <p className="empty-state">{empty}</p>;
   return <div className="transfer-list">{items.map((item) => {
-    const content = <><span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true">{incoming ? "↙" : "↗"}</span>
+    const content = <><span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true"><Icon name={incoming ? "receive" : "send"} /></span>
       <span><strong>{incoming ? "Incoming transfer" : item.recipient}</strong><small>{activityTime.format(item.created_at * 1000)}
       {item.retry_of ? " · Confirmed retry" : item.retry_id ? " · Retried" : ""}</small></span>
       </span><span className="transfer-side"><strong>{displayMoney(item.amount)}</strong>
@@ -118,9 +115,8 @@ export function amountInPaise(value) {
 }
 
 export function Wallet({ title, amount, reserved, reservedLabel }) {
-  return <Card dark className="wallet-card"><div className="wallet-heading"><h2>{title}</h2><span aria-hidden="true">₹</span></div>
+  return <Card className="wallet-card"><div className="wallet-heading"><h2>{title}</h2><span className="section-icon" aria-hidden="true"><Icon name="rupee" /></span></div>
     <strong className="wallet-amount">{displayMoney(amount)}</strong>
     {reserved !== undefined && <div className="wallet-reserved"><span>{reservedLabel}</span><strong>{displayMoney(reserved)}</strong></div>}
-    <span className="wallet-rings" aria-hidden="true" />
   </Card>;
 }

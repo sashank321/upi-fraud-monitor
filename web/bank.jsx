@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { role, parameters, displayMoney, timestamp, activityTime, paymentStatus, isPendingPayment, isPreviousDecision, api, useFeed, Card, Intro, Notice, Badge, Transfers } from "./common.jsx";
+import { Icon } from "./icons.jsx";
 
 const OPINION = { settle: "Would release", reverse: "Would return", uncertain: "Not sure", unavailable: "No answer" };
 
@@ -154,26 +155,26 @@ function PaymentJourney({ payment, detail }) {
   const status = pending ? "Reserved" : posted ? "Receiver credited" : "Returned to sender";
   const reasons = screen?.assessment?.risk_reasons || [];
   const stages = [
-    ["₹", "Funds reserved", reserved ? "Set aside in the sender’s account." : detail ? "No reservation was recorded." : "Checking the reservation.",
+    ["rupee", "Funds reserved", reserved ? "Set aside in the sender’s account." : detail ? "No reservation was recorded." : "Checking the reservation.",
       reserved ? "done" : "idle", current.created_at],
-    ["◎", "Rules checked it", screen?.decision === "hold" ? "Flagged for review." : screen?.decision === "clear" ? "Fixed rules cleared it." :
+    ["rules", "Rules checked it", screen?.decision === "hold" ? "Flagged for review." : screen?.decision === "clear" ? "Fixed rules cleared it." :
       screen?.decision === "reverse" ? "Fixed rules returned it." : screen ? "Screening could not make a decision." :
         pending ? "Checking the payment." : "Screening record unavailable.",
       screen ? "done" : pending ? "active" : "idle", screen?.created_at],
-    [posted ? "✓" : pending ? "…" : "↶", posted ? "Credit posted" : pending ? "Awaiting outcome" : "Funds returned",
+    [posted ? "check" : pending ? "waiting" : "returned", posted ? "Credit posted" : pending ? "Awaiting outcome" : "Funds returned",
       posted ? "Receiver credit is on the ledger." : pending ? "The receiver has no credit yet." : "The receiver received no credit.",
       posted ? "done" : pending ? "active" : "returned", current.resolved_at],
   ];
-  return <section className="payment-journey" aria-labelledby="payment-journey-heading">
+  return <section className="payment-journey panel" aria-labelledby="payment-journey-heading">
     <div className="journey-header"><div><h2 id="payment-journey-heading">Payment journey</h2><p>{current.recipient}</p></div>
       <Badge status={paymentStatus(current)} /></div>
     <div className={`journey-outcome ${pending ? "outcome-pending" : posted ? "outcome-posted" : "outcome-returned"}`}>
       <div><span>{status}</span><strong>{displayMoney(current.amount)}</strong></div>
       <span>{current.resolved_at ? activityTime.format(current.resolved_at * 1000) : "Settlement pending"}</span>
     </div>
-    {reasons.length > 0 && <p className="journey-flag"><span aria-hidden="true">⚑</span><span>{reasons[0]}</span></p>}
+    {reasons.length > 0 && <p className="journey-flag"><span aria-hidden="true"><Icon name="flag" /></span><span>{reasons[0]}</span></p>}
     <ol className="journey-stages">{stages.map(([icon, title, text, state, date]) => <li key={title} data-state={state}>
-      <span className="journey-icon" aria-hidden="true">{icon}</span><strong>{title}</strong>
+      <span className="journey-icon" aria-hidden="true"><Icon name={icon} /></span><strong>{title}</strong>
       <span>{text}</span>{date && <small>{timestamp(date)}</small>}
     </li>)}</ol>
     <AmountComparison detail={detail} flagged={reasons.length > 0} />

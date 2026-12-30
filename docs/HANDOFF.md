@@ -53,6 +53,7 @@ flowchart TD
 | Laya screening and final decision policy | [laya_decisions.py](../laya_decisions.py), [laya_service/server.py](../laya_service/server.py) |
 | Reviewer coordination and hosted model calls | [orchestration.py](../orchestration.py), [hosted_agent.py](../hosted_agent.py), [specialists.py](../specialists.py) |
 | Case playback and UI | [openbot_bridge.py](../openbot_bridge.py), [ui.jsx](../web/ui.jsx) |
+| All styling and icons | [style.css](../web/style.css), [icons.jsx](../web/icons.jsx) |
 | Local and HTTPS deployment | [compose.openbot.yml](../compose.openbot.yml), [compose.pilot.yml](../compose.pilot.yml), [pilot runbook](PILOT-DEPLOYMENT.md) |
 
 ## Completed work and important decisions

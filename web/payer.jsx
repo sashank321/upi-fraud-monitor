@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activityTime, displayMoney, isPendingPayment, timeLeft } from "./common.jsx";
+import { Icon } from "./icons.jsx";
 import { payerWords } from "./payer-words.mjs";
 import { fill, speak, voices } from "./speech.jsx";
 
@@ -10,7 +11,7 @@ export const factText = (fact, words) => fill(words[fact.code] || "", { ...fact,
 function Spoken({ text, language }) {
   const [mute, setMute] = useState(false);
   useEffect(() => { setMute(!speak(text, language)); return () => window.speechSynthesis?.cancel(); }, [text, language]);
-  return <><button type="button" className="quiet" onClick={() => setMute(!speak(text, language))}>🔊 {voices[language][2]}</button>
+  return <><button type="button" className="quiet" onClick={() => setMute(!speak(text, language))}><Icon name="speaker" /> {voices[language][2]}</button>
     {mute && <p className="muted">{payerWords[language].noVoice}</p>}</>;
 }
 
@@ -40,7 +41,7 @@ export function PayerQuestion({ ask, name, language, onAnswer, onReport, onSave,
   }
   return <dialog ref={dialog} className="modal" aria-labelledby="payer-question" onClose={onClose} onCancel={(event) => { if (busy) event.preventDefault(); }}>
     <div className={`modal-box payer-question ${pressured ? "payer-stop" : ""}`} lang={language}>
-      <span className="payer-symbol" aria-hidden="true">{pressured ? "✕" : "!"}</span>
+      <span className="payer-symbol" aria-hidden="true"><Icon name={pressured ? "close" : "alert"} /></span>
       {pressured ? <><h2 id="payer-question" ref={heading} tabIndex={-1}>{words.stop}</h2><p>{words.stopText}</p><p>{words.bankTip}</p><Spoken text={text} language={language} />
         <button type="button" className="danger" onClick={onReport}>{words.stopReport}</button>
         <button type="button" className="quiet" onClick={() => dialog.current.close()}>{words.stopClose}</button></> :
@@ -53,7 +54,7 @@ export function PayerQuestion({ ask, name, language, onAnswer, onReport, onSave,
         {needsChoice ? <><strong className="payer-ask">{words.ask}</strong>
           <button type="button" className="danger" disabled={busy} onClick={() => setPressured(true)}>{words.told}</button>
           {/* Clear ways out stopped far more scams than warning text. See Akesson et al. in docs/UPI-FRAUD-RESEARCH.md. */}
-          <button type="button" className="payer-later" disabled={busy} onClick={onSave}>🕒 {words.later}</button>
+          <button type="button" className="payer-later" disabled={busy} onClick={onSave}><Icon name="waiting" /> {words.later}</button>
           <button type="submit" className="quiet" disabled={busy}>{words.own}</button></> : <button type="submit" className="primary" disabled={busy}>{words.confirm}</button>}
         <button type="button" className="quiet" disabled={busy} onClick={() => dialog.current.close()}>{words.leave}</button></form>}
     </div></dialog>;
@@ -70,7 +71,7 @@ export function ScamHelp({ payment, address, language, simulated, onReport, onCl
     [words.time, activityTime.format(payment.created_at * 1000)], [words.reference, payment.id]];
   const steps = [words.help1, words.help2, words.help3, words.help4];
   return <dialog ref={dialog} className="modal" aria-labelledby="scam-help" onClose={onClose}><div className="modal-box payer-question payer-stop" lang={language}>
-    <span className="payer-symbol" aria-hidden="true">☎</span><h2 id="scam-help">{words.help}</h2>
+    <span className="payer-symbol" aria-hidden="true"><Icon name="phone" /></span><h2 id="scam-help">{words.help}</h2>
     <ol>{steps.map((step) => <li key={step}>{step}</li>)}</ol><Spoken text={[words.help, ...steps].join(" ")} language={language} />
     {simulated ? <p className="inline-notice">{words.simulated}</p> : <a className="danger link-button" href="tel:1930">1930</a>}
     <a className="quiet link-button" href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer">cybercrime.gov.in ↗</a>
@@ -120,7 +121,7 @@ export function keepPayments(user, items) {
 }
 export function SavedPayments({ items, names, words, onOpen, onForget }) {
   return items.length ? <div className="saved-payments">{items.map((item) => <div className="transfer-row payer-row" key={item.at}>
-    <span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true">🕒</span><span><strong>{names[item.payee] || item.payee}</strong><small>{words.saved}</small></span></span>
+    <span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true"><Icon name="waiting" /></span><span><strong>{names[item.payee] || item.payee}</strong><small>{words.saved}</small></span></span>
     <span className="transfer-side"><strong>₹{item.amount}</strong></span>
     <div className="payer-actions"><button type="button" className="quiet" onClick={() => onOpen(item)}>{words.open}</button><button type="button" className="quiet" onClick={() => onForget(item)}>{words.forget}</button></div></div>)}</div> : null;
 }
@@ -133,7 +134,7 @@ export function RecipientWarning({ warning, words }) {
 export function PaymentHistory({ payments, words, stops, onCancel, onRetry, onReport, onHelp, retriedId }) {
   if (!payments.length) return <p className="empty-state">{words.none}</p>;
   return <div className="transfer-list">{payments.map((item) => <div className="transfer-row payer-row" key={item.id}>
-    <span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true">{{ paid: "✓", returned: "↶", cancelled: "↶", waiting: "…", checking: "…" }[state(item)]}</span>
+    <span className="transfer-identity"><span className="transfer-avatar" aria-hidden="true"><Icon name={{ paid: "check", returned: "returned", cancelled: "returned" }[state(item)] || "waiting"} /></span>
       <span><strong>{item.recipient}</strong><small>{activityTime.format(item.created_at * 1000)}{item.retry_of ? " · Confirmed retry" : item.retry_id || retriedId === item.id ? " · Retried" : ""}</small></span></span>
     <span className="transfer-side"><strong>{displayMoney(item.amount)}</strong><StateBadge payment={item} words={words} /></span>
     <Outcome payment={item} words={words} />

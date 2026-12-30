@@ -3,6 +3,7 @@ import SlideCommit from "./react-bits/SlideCommit.jsx";
 import Stepper, { Step } from "./react-bits/Stepper.jsx";
 import { role, displayMoney, isPendingPayment, timeLeft, api, useFeed, Card, Intro, Notice, amountInPaise, Wallet } from "./common.jsx";
 import { Outcome, PayerQuestion, PaymentHistory, RecipientWarning, SavedPayments, ScamHelp, keepPayments, savedPayments } from "./payer.jsx";
+import { Icon } from "./icons.jsx";
 import { payerWords } from "./payer-words.mjs";
 import { QrCheck } from "./qr.jsx";
 import { PractiseButton, ShowShop } from "./shop-tools.jsx";
@@ -394,11 +395,11 @@ export function Sender() {
       <Card className="payment-composer">{receipt && !confirmationOpen ?
         <PaymentReceipt key={receipt} words={words} language={language} onHelp={setHelpFor} payment={payment || (submitted?.id === receipt ? submitted : null)} observed={Boolean(payment)} reference={receipt} heading={receiptHeading}
           onReport={setReportTarget} onCancel={data?.can_cancel ? setCancelTarget : undefined} onNew={() => { setReceipt(""); setError(""); setReportResult(null); }} /> :
-        <><div className="panel-title"><h2>{words.form}</h2><span className="section-icon" aria-hidden="true">↗</span></div>
+        <><div className="panel-title"><h2>{words.form}</h2><span className="section-icon" aria-hidden="true"><Icon name="send" /></span></div>
         <form onSubmit={reviewPayment}>
         <Stepper theme="light" frame={false} step={confirming ? 2 : 1} disableStepIndicators showFooter={false} width="100%" transition="none">
         <Step title={words.step1}><div className="transfer-form">
-        {data?.shops?.length > 0 && <button type="button" className="quiet full-width scan-button" onClick={() => setScanning(true)}>▣ {words.scan}</button>}
+        {data?.shops?.length > 0 && <button type="button" className="quiet full-width scan-button" onClick={() => setScanning(true)}><Icon name="scan" /> {words.scan}</button>}
         {scan && scan.payee === payee && <Notice>{fill(words.checked, { name: recipient?.name })}</Notice>}
         <fieldset className="recipient-options"><legend>{words.to}</legend>
           {data?.recipients.map((account) => <label key={account.id} className="recipient-option">
@@ -424,7 +425,7 @@ export function Sender() {
         </button>}
         {stops[payee] && <Notice error>Payments to {recipient?.name} are paused after a safety report. Time left {timeLeft(stops[payee])}.</Notice>}
         {controls?.paused && <Notice error>{words.paused}</Notice>}
-        <button className="primary full-width" disabled={!data || controls?.paused || !!stops[payee]}>{words.next} <span aria-hidden="true">→</span></button>
+        <button className="primary full-width" disabled={!data || controls?.paused || !!stops[payee]}>{words.next}</button>
         </div></Step>
         <Step title={words.step2}>{confirming && <div className="payment-confirm">
           <div className="confirm-beneficiary"><span className="recipient-avatar" aria-hidden="true">{confirmTo?.name[0] || "₹"}</span><span>To <strong>{confirmTo?.name || confirming.payee}</strong>
@@ -472,8 +473,8 @@ function PaymentSlider({ onConfirm, disabled, label }) {
     return () => observer.disconnect();
   }, []);
   return <div ref={frame} className="payment-slider">
-    {width > 0 && <SlideCommit width={width} height={58} radius={29} returnBounce={.14} landingDip={0}
-      trackColor="#143c33" handleColor="#fbf8ec" successColor="#b6d2b5" dangerColor="#ffb0a2"
+    {width > 0 && <SlideCommit width={width} height={56} radius={12} returnBounce={.14} landingDip={0}
+      trackColor="#2f55d4" handleColor="#ffffff" successColor="#bfe5cf" dangerColor="#ffc9c2" icon={<Icon name="next" size="24" />}
       label={label} doneLabel="Submitted" errorLabel="Check payment status" disabled={disabled} onConfirm={onConfirm} />}
     <span id="pay-slide-instructions" className="visually-hidden">Drag to the end and release. On a keyboard, press End and then Enter, or use the confirm button below.</span>
     <details className="payment-alternative"><summary>Use a button instead</summary>
@@ -489,7 +490,7 @@ function PaymentReceipt({ payment, observed, reference, heading, words, language
   const pending = !observed || isPendingPayment(payment);
   return <div className={`payment-receipt receipt-${posted ? "posted" : pending ? "pending" : "returned"}`}>
     <div className="receipt-state" role="status">
-      <span className="receipt-symbol" aria-hidden="true">{posted ? "✓" : pending ? "…" : "↶"}</span>
+      <span className="receipt-symbol" aria-hidden="true"><Icon name={posted ? "check" : pending ? "waiting" : "returned"} /></span>
       <h2 tabIndex={-1} ref={heading}>{posted ? words.sent : pending ? words.progress : words.back}</h2>
       {payment && <p><strong>{displayMoney(payment.amount)}</strong> {fill(words.toName, { name: payment.recipient })}</p>}
       <p>{posted ? words.reached : pending ? words.notYet : words.safe}</p>
